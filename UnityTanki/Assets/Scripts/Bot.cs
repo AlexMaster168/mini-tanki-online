@@ -1,0 +1,287 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+// Умный бот: выбирает цель, обходит стены по сетке, стреляет с упреждением,
+// уклоняется от снарядов, отвечает обидчику, лечится, играет на цель режима.
+public class Bot
+{
+    public int idx;
+    public string role;          // "atk" / "def" (для командных режимов)
+    public DiffDef D;
+
+    float t, orbitT, pathT, uT, unstuck, aimErr, goal = .7f, lastF;
+    int orbitDir = 1, uStrike, uDir = 1;
+    Tank target;
+    Pickup pu;
+    List<Vector2> path = new List<Vector2>();
+    Vector2 pg, uPos, wander;
+    bool hasWander, dodgeOk;
+
+    Game G { get { return Game.I; } }
+
+    public void Reset() { target = null; pu = null; path.Clear(); hasWander = false; unstuck = 0; }
+
+    struct Obj { public Vector2 p; public bool hold; public float hr; }
+
+    public void Think(Tank b, float dt)
+    {
+        t -= dt; orbitT -= dt; pathT -= dt; uT -= dt;
+        b.inF = 0; b.inT = 0; b.inFire = false;
+        var w = b.w;
+        float hpf = b.hp / b.maxhp;
+        if (b.sup >= 1f && t <= 0.3f)
+        {
+            float dn = 1e9f;
+            foreach (var o in G.tanks) if (o.alive && G.Enemy(b, o)) dn = Mathf.Min(dn, (o.pos - b.pos).magnitude);
+            string hid = b.h.id;
+            if ((hid == "hunter" && hpf < .55f && dn < 30f) || (hid == "mammoth" && dn < 10f) || ((hid == "viking" || hid == "hornet") && dn < 22f)) G.UseSuper(b);
+        }
+        bool carrying = G.Carrying(b);
+
+        if (t <= 0)
+        {
+            t = .22f + Random.value * .15f;
+            PickTarget(b);
+            PickPU(b, carrying);
+            aimErr = (Random.value * 2f - 1f) * D.err;
+            dodgeOk = Random.value < D.dodge;
+        }
+        if (orbitT <= 0) { orbitT = 1.5f + Random.value * 2.5f; orbitDir = Random.value < .5f ? 1 : -1; }
+        if (pu != null && !G.pus.Contains(pu)) pu = null;
+
+        Tank tg = (target != null && target.alive) ? target : null;
+        float d = 0f; bool vis = false;
+        if (tg != null) { d = (tg.pos - b.pos).magnitude; vis = Arena.LOS(b.pos, tg.pos); }
+
+        // застревание
+        if (uT <= 0)
+        {
+            uT = .6f;
+            if ((b.pos - uPos).magnitude < .5f && Mathf.Abs(lastF) > .01f) uStrike++; else uStrike = 0;
+            uPos = b.pos;
+            if (uStrike >= 2) { unstuck = .9f; uDir = Random.value < .5f ? 1 : -1; uStrike = 0; path.Clear(); }
+        }
+
+        float mv = 0f; bool hasMv = false; float gas = 1f;
+        if (unstuck > 0)
+        {
+            unstuck -= dt; b.inF = -1; b.inT = uDir;
+        }
+        else
+        {
+            // уклонение от летящих снарядов
+            if (dodgeOk)
+            {
+                for (int i = 0; i < G.projs.Count; i++)
+                {
+                    var p = G.projs[i];
+                    if (!G.Enemy(p.owner, b)) continue;
+                    Vector2 r = p.p - b.pos;
+                    float v2 = p.v.sqrMagnitude;
+                    if (v2 < 1f) continue;
+                    float tc = -(r.x * p.v.x + r.y * p.v.y) / v2;
+                    if (tc > 0 && tc < .5f)
+                    {
+                        Vector2 c = r + p.v * tc;
+                        if (c.magnitude < b.R + 1.2f)
+                        {
+                            float pa = Mathf.Atan2(p.v.x, p.v.y);
+                            float side = (c.y * Mathf.Sin(pa) - c.x * Mathf.Cos(pa)) > 0 ? 1f : -1f;
+                            mv = pa + side * M.PI / 2; hasMv = true;
+                            if (Arena.IsBlockedPt(b.pos + M.Dir(mv) * 3f)) mv = pa - side * M.PI / 2;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            Obj obj; bool hasObj = Objective(b, out obj);
+            if (!hasMv)
+            {
+                bool fleeing = hpf < .25f && !(pu != null && pu.type == PUT.Repair) && !carrying;
+                if (pu != null && (tg == null || d > 13f || hpf < .5f || !vis))
+                {
+                    mv = PathAngle(b, pu.pos); hasMv = true;
+                }
+                else if (tg != null && fleeing)
+                {
+                    mv = M.AngTo(tg.pos, b.pos) + orbitDir * .6f; hasMv = true;
+                    if (Arena.IsBlockedPt(b.pos + M.Dir(mv) * 3.5f))
+                        mv = PathAngle(b, new Vector2(Arena.W - tg.pos.x, Arena.H - tg.pos.y));
+                }
+                else if (hasObj && !(tg != null && vis && d < 26f && !carrying))
+                {
+                    float od = (obj.p - b.pos).magnitude;
+                    if (obj.hold && od < obj.hr) { hasMv = false; }
+                    else { mv = PathAngle(b, obj.p); hasMv = true; }
+                    if (obj.hold && od < obj.hr) mv = 0f;
+                }
+                else if (tg != null)
+                {
+                    float toward = M.AngTo(b.pos, tg.pos), ideal = w.ideal;
+                    if (vis)
+                    {
+                        int radial = 0;
+                        if (d > ideal + 3f) radial = 1; else if (d < ideal - 3.5f) radial = -1;
+                        mv = Orbit(toward, radial, orbitDir); hasMv = true;
+                        if (Arena.IsBlockedPt(b.pos + M.Dir(mv) * 3.5f))
+                        {
+                            orbitDir = -orbitDir;
+                            mv = Orbit(toward, radial, orbitDir);
+                            if (Arena.IsBlockedPt(b.pos + M.Dir(mv) * 3.5f)) mv = PathAngle(b, tg.pos);
+                        }
+                        if (radial == 0) gas = .8f;
+                    }
+                    else { mv = PathAngle(b, tg.pos); hasMv = true; }
+                }
+                else
+                {
+                    if (!hasWander || (wander - b.pos).magnitude < 3f)
+                    {
+                        for (int k = 0; k < 20; k++)
+                        {
+                            Vector2 c = new Vector2(Random.Range(5f, Arena.W - 5f), Random.Range(5f, Arena.H - 5f));
+                            if (!Arena.IsBlockedPt(c)) { wander = c; hasWander = true; break; }
+                        }
+                    }
+                    if (hasWander) { mv = PathAngle(b, wander); hasMv = true; }
+                }
+            }
+            if (hasMv) Drive(b, mv, gas);
+        }
+
+        // прицел и огонь
+        if (tg != null)
+        {
+            Vector2 aimP = tg.pos;
+            if (w.type == WType.Proj || w.type == WType.Vulcan) aimP += tg.vel * (d / w.spd * D.lead);
+            else if (w.type == WType.Rail) aimP += tg.vel * (.4f * D.lead);
+            float aimA = M.AngTo(b.pos, aimP) + aimErr;
+            b.inAim = aimA;
+            float tol = Mathf.Atan2(tg.R * .8f, Mathf.Max(d, 1f)) + .02f;
+            float diff = Mathf.Abs(M.AngDiff(b.tur, aimA));
+            bool aligned = diff < tol;
+            float rng = w.range > 0 ? w.range : w.ideal * 1.4f;
+            if (w.type == WType.Cone || w.type == WType.Isida)
+                b.inFire = vis && d < w.range * .95f && diff < .25f;
+            else if (w.type == WType.Shaft)
+            {
+                if (vis && d < 80f)
+                {
+                    if (b.charge >= goal && aligned) { b.inFire = false; goal = Random.Range(.45f, 1f); }
+                    else b.inFire = true;
+                }
+            }
+            else if (w.type == WType.Mortar) b.inFire = d < w.range && d > 12f && diff < .25f;
+            else if (w.type == WType.Missile) b.inFire = vis && d < rng && b.lockT == tg && b.lockTime >= w.lockTime;
+            else b.inFire = vis && d < rng && aligned;
+            if (!vis && b.charge > 0) b.inFire = false;
+        }
+        else if (hasMv) b.inAim = mv;
+
+        lastF = b.inF;
+    }
+
+    float Orbit(float toward, int radial, int od)
+    {
+        if (radial == 0) return toward + od * M.PI / 2;
+        if (radial > 0) return toward + od * .45f;
+        return toward + M.PI - od * .45f;
+    }
+
+    void Drive(Tank b, float ang, float gas)
+    {
+        float diff = M.AngDiff(b.hull, ang), f = 1f;
+        if (Mathf.Abs(diff) > M.PI / 2) { diff = M.AngDiff(b.hull + M.PI, ang); f = -1f; }
+        b.inT = Mathf.Clamp(diff * 4f, -1f, 1f);
+        b.inF = f * gas * (Mathf.Abs(diff) < 1f ? 1f : .25f);
+    }
+
+    float PathAngle(Tank b, Vector2 g)
+    {
+        if (pathT <= 0 || (g - pg).magnitude > 6f) { path = Arena.FindPath(b.pos, g); pg = g; pathT = .45f; }
+        while (path.Count > 1 && (path[0] - b.pos).magnitude < 1.6f) path.RemoveAt(0);
+        if (path.Count == 0) return M.AngTo(b.pos, g);
+        Vector2 wp = path[0];
+        for (int i = Mathf.Min(path.Count - 1, 10); i > 0; i--)
+        {
+            if (float.IsPositiveInfinity(Arena.RayWall(b.pos, path[i], b.R + .15f))) { wp = path[i]; break; }
+        }
+        return M.AngTo(b.pos, wp);
+    }
+
+    void PickTarget(Tank b)
+    {
+        Tank best = null; float bs = 1e9f;
+        for (int i = 0; i < G.tanks.Count; i++)
+        {
+            var o = G.tanks[i];
+            if (!o.alive || !G.Enemy(b, o)) continue;
+            float s = (o.pos - b.pos).magnitude;
+            if (!Arena.LOS(b.pos, o.pos)) s *= 1.6f;
+            if (b.lastAtk == o && G.time - b.lastAtkT < 5f) s *= .4f;   // ответка обидчику
+            if (o.hp / o.maxhp < .35f) s *= .75f;
+            if (o == target) s *= .8f;
+            if (o.isPlayer) s *= .72f;
+            if (o.fxInv > 0) s *= 3f;
+            if (G.Carrying(o)) s *= .35f;                               // бей носителя флага
+            if (s < bs) { bs = s; best = o; }
+        }
+        target = best;
+    }
+
+    void PickPU(Tank b, bool carrying)
+    {
+        pu = null;
+        if (carrying) return;
+        float hpf = b.hp / b.maxhp, bs = 0f;
+        for (int i = 0; i < G.pus.Count; i++)
+        {
+            var p = G.pus[i];
+            if (!p.landed) continue;
+            float d = (p.pos - b.pos).magnitude, s = 0f;
+            if (p.type == PUT.Repair) { if (hpf < .85f) s = (1f - hpf) * 80f - d * .6f; }
+            else
+            {
+                float cur = p.type == PUT.DD ? b.fxDD : p.type == PUT.Armor ? b.fxArmor : b.fxSpeed;
+                if (cur < 3f) s = 32f - d * .5f;
+            }
+            if (s > bs) { bs = s; pu = p; }
+        }
+    }
+
+    // цель командного режима
+    bool Objective(Tank b, out Obj o)
+    {
+        o = new Obj();
+        var mode = G.S.mode;
+        if (mode == GameMode.DM) return false;
+        int my = b.team;
+        if (mode == GameMode.CTF)
+        {
+            if (G.flags.Count < 2) return false;
+            var own = G.flags[my]; var en = G.flags[1 - my];
+            if (en.carrier == b) { o.p = own.home; return true; }                    // несу флаг — домой
+            if (own.carrier != null) { o.p = own.carrier.pos; return true; }         // наш флаг украли — гоним вора
+            if (!own.atHome) { o.p = own.pos; return true; }                          // наш флаг лежит — возвращаем
+            if (role == "atk")
+            {
+                if (en.carrier != null && en.carrier.team == my) { o.p = en.carrier.pos; o.hold = true; o.hr = 7f; return true; }  // эскорт
+                o.p = en.pos; return true;
+            }
+            o.p = own.home; o.hold = true; o.hr = 8.5f; return true;                  // защитник
+        }
+        // контроль точек
+        var free = new List<CPoint>();
+        for (int i = 0; i < G.cps.Count; i++) if (G.cps[i].owner != my) free.Add(G.cps[i]);
+        CPoint pick;
+        if (free.Count > 0)
+        {
+            free.Sort((a, c) => (a.pos - b.pos).magnitude.CompareTo((c.pos - b.pos).magnitude));
+            pick = free[Mathf.Min(free.Count - 1, idx & 1)];
+        }
+        else pick = G.cps[idx % G.cps.Count];
+        o.p = pick.pos; o.hold = true; o.hr = 3f;
+        return true;
+    }
+}

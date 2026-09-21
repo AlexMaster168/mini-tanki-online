@@ -1,0 +1,420 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+// Материалы, работающие и в Built-in RP, и в URP.
+public static class Mats
+{
+    static Dictionary<int, Material> cache = new Dictionary<int, Material>();
+    static Shader lit, unlit;
+    static bool init;
+    static Material trail;
+
+    static Shader F(params string[] names)
+    {
+        foreach (var n in names) { var s = Shader.Find(n); if (s != null) return s; }
+        return Shader.Find("Sprites/Default");
+    }
+
+    static void Init()
+    {
+        if (init) return;
+        init = true;
+        var rp = GraphicsSettings.currentRenderPipeline;
+        if (rp != null && rp.GetType().Name.Contains("HD"))
+        {
+            lit = F("HDRP/Lit", "Standard");
+            unlit = F("HDRP/Unlit", "Sprites/Default");
+        }
+        else if (rp != null)
+        {
+            lit = F("Universal Render Pipeline/Lit", "Standard");
+            unlit = F("Universal Render Pipeline/Unlit", "Sprites/Default");
+        }
+        else
+        {
+            lit = F("Standard", "Diffuse", "Sprites/Default");
+            unlit = F("Unlit/Color", "Sprites/Default");
+        }
+    }
+
+    static Material Make(Shader s, Color c, bool isLit, float smooth, float metal)
+    {
+        var m = new Material(s);
+        m.color = c;
+        if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
+        if (isLit)
+        {
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smooth);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metal);
+        }
+        return m;
+    }
+
+    static int Key(Color c, int kind)
+    {
+        Color32 q = c;
+        return q.r | (q.g << 8) | (q.b << 16) | (kind << 24);
+    }
+
+    static Material Get(Color c, int kind, bool isLit, float smooth, float metal)
+    {
+        Init();
+        int k = Key(c, kind);
+        Material m;
+        if (!cache.TryGetValue(k, out m)) { m = Make(isLit ? lit : unlit, c, isLit, smooth, metal); cache[k] = m; }
+        return m;
+    }
+
+    public static Material Lit(Color c) { return Get(c, 1, true, .3f, 0f); }
+    public static Material Metal(Color c) { return Get(c, 3, true, .6f, .4f); }
+    public static Material Unlit(Color c) { return Get(c, 2, false, 0, 0); }
+
+    public static Material LitTex(Texture2D tex, Vector2 tiling, float smooth, Color? tint = null)
+    {
+        Init();
+        var m = Make(lit, tint ?? Color.white, true, smooth, 0f);
+        m.mainTexture = tex;
+        m.mainTextureScale = tiling;
+        return m;
+    }
+
+    // материал для трассеров (учитывает vertex color)
+    public static Material Trail()
+    {
+        if (trail == null) trail = new Material(Shader.Find("Sprites/Default"));
+        return trail;
+    }
+
+    public static Transform Prim(PrimitiveType t, Transform parent, Vector3 lp, Vector3 ls, Material m, bool shadow = true)
+    {
+        var g = GameObject.CreatePrimitive(t);
+        var col = g.GetComponent<Collider>();
+        if (col != null) Object.Destroy(col);
+        var tr = g.transform;
+        tr.SetParent(parent, false);
+        tr.localPosition = lp;
+        tr.localScale = ls;
+        var r = g.GetComponent<Renderer>();
+        r.sharedMaterial = m;
+        if (!shadow) r.shadowCastingMode = ShadowCastingMode.Off;
+        return tr;
+    }
+}
+
+// Процедурные текстуры
+public static class Tex
+{
+    public static Texture2D Floor()
+    {
+        int n = 256;
+        var t = new Texture2D(n, n, TextureFormat.RGBA32, true);
+        var px = new Color[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float nz = Mathf.PerlinNoise(x * .05f, y * .05f) * .06f + Mathf.PerlinNoise(x * .4f, y * .4f) * .025f;
+                float v = .17f + nz;
+                int px2 = x % 128, py2 = y % 128;
+                bool seam = px2 < 2 || py2 < 2;
+                bool seam2 = x % 32 == 0 || y % 32 == 0;
+                if (seam) v = .07f;
+                else if (seam2) v = v * .8f;
+                bool panel = ((x / 128) + (y / 128)) % 2 == 0;
+                if (panel) v += .025f;
+                px[y * n + x] = new Color(v * .92f, v * 1.0f, v * 1.16f, 1f);
+            }
+        t.SetPixels(px);
+        t.wrapMode = TextureWrapMode.Repeat;
+        t.filterMode = FilterMode.Bilinear;
+        t.anisoLevel = 8;
+        t.Apply();
+        return t;
+    }
+}
+
+// Пул мелких кубиков-частиц, кольца взрывов и вспышки света.
+public class Fx : MonoBehaviour
+{
+    public static Fx I;
+
+    class P { public Transform t; public Vector3 v; public float life, max, size; }
+    List<P> act = new List<P>();
+    Stack<Transform> pool = new Stack<Transform>();
+
+    class Ring { public Transform t; public float life, max, radius; }
+    List<Ring> rings = new List<Ring>();
+
+    class FL { public Light l; public float life, max, inten; }
+    List<FL> flashes = new List<FL>();
+
+    void Awake()
+    {
+        I = this;
+        for (int i = 0; i < 5; i++)
+        {
+            var g = new GameObject("Flash");
+            g.transform.SetParent(transform, false);
+            var l = g.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.shadows = LightShadows.None;
+            l.enabled = false;
+            flashes.Add(new FL { l = l });
+        }
+    }
+
+    // короткая вспышка света (выстрел/взрыв)
+    public void Flash(Vector3 pos, Color c, float intensity, float range, float dur)
+    {
+        FL best = null;
+        foreach (var f in flashes) { if (f.life <= 0) { best = f; break; } if (best == null || f.life < best.life) best = f; }
+        if (best == null) return;
+        best.l.transform.position = pos;
+        best.l.color = c; best.l.range = range; best.l.intensity = intensity; best.l.enabled = true;
+        best.life = best.max = dur; best.inten = intensity;
+    }
+
+    Transform Get()
+    {
+        Transform t;
+        if (pool.Count > 0) { t = pool.Pop(); t.gameObject.SetActive(true); return t; }
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        Destroy(g.GetComponent<Collider>());
+        g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        t = g.transform;
+        t.SetParent(transform, false);
+        return t;
+    }
+
+    public void Spawn(Vector3 pos, Vector3 vel, Color c, float life, float size)
+    {
+        if (act.Count > 800) return;
+        var t = Get();
+        t.position = pos;
+        t.rotation = Random.rotation;
+        t.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(c);
+        t.localScale = Vector3.one * size;
+        act.Add(new P { t = t, v = vel, life = life, max = life, size = size });
+    }
+
+    public void Burst(Vector3 pos, int n, Color c, float speed, float life, float size)
+    {
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 d = Random.onUnitSphere;
+            d.y = Mathf.Abs(d.y) * .8f + .1f;
+            Spawn(pos, d * speed * Random.Range(.2f, 1f), c, life * Random.Range(.5f, 1f), size * Random.Range(.6f, 1.4f));
+        }
+    }
+
+    public void Ring3(Vector3 pos, float radius, float life, Color c)
+    {
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Destroy(g.GetComponent<Collider>());
+        g.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(c);
+        g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        g.transform.SetParent(transform, false);
+        g.transform.position = new Vector3(pos.x, .08f, pos.z);
+        g.transform.localScale = new Vector3(.1f, .02f, .1f);
+        rings.Add(new Ring { t = g.transform, life = life, max = life, radius = radius });
+    }
+
+    void Update()
+    {
+        float dt = Time.deltaTime;
+        for (int i = act.Count - 1; i >= 0; i--)
+        {
+            var p = act[i];
+            p.life -= dt;
+            if (p.life <= 0)
+            {
+                p.t.gameObject.SetActive(false);
+                pool.Push(p.t);
+                act.RemoveAt(i);
+                continue;
+            }
+            p.t.position += p.v * dt;
+            p.v *= Mathf.Max(0f, 1f - 2.2f * dt);
+            p.t.localScale = Vector3.one * p.size * (p.life / p.max);
+        }
+        for (int i = rings.Count - 1; i >= 0; i--)
+        {
+            var r = rings[i];
+            r.life -= dt;
+            if (r.life <= 0) { Destroy(r.t.gameObject); rings.RemoveAt(i); continue; }
+            float k = 1f - r.life / r.max;
+            float d = r.radius * 2f * k;
+            r.t.localScale = new Vector3(d, .02f * (1f - k) + .005f, d);
+        }
+        foreach (var f in flashes)
+        {
+            if (f.life <= 0) continue;
+            f.life -= dt;
+            if (f.life <= 0) { f.l.enabled = false; continue; }
+            f.l.intensity = f.inten * (f.life / f.max);
+        }
+    }
+
+    public void Clear()
+    {
+        for (int i = act.Count - 1; i >= 0; i--) { act[i].t.gameObject.SetActive(false); pool.Push(act[i].t); }
+        act.Clear();
+        foreach (var r in rings) if (r.t != null) Destroy(r.t.gameObject);
+        rings.Clear();
+        foreach (var f in flashes) { f.life = 0; f.l.enabled = false; }
+    }
+}
+
+// Процедурные звуки: слоёный синтез (удар + шум + тональная «дека» + эхо), у каждого орудия свой.
+public static class Sfx
+{
+    const int SR = 44100;
+    struct L
+    {
+        public float f0, f1, amp, decay, noise, lp, delay, curve;
+        public int wave;
+    }
+
+    static L Tone(float f0, float f1, float amp, float decay, int wave = 0, float delay = 0f, float curve = 1f)
+    {
+        return new L { f0 = f0, f1 = f1, amp = amp, decay = decay, wave = wave, delay = delay, noise = 0f, lp = 1f, curve = curve };
+    }
+    static L Noise(float amp, float decay, float lp, float delay = 0f)
+    {
+        return new L { f0 = 0, f1 = 0, amp = amp, decay = decay, wave = 0, delay = delay, noise = 1f, lp = lp, curve = 1f };
+    }
+
+    static Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+    static Dictionary<string, float> last = new Dictionary<string, float>();
+    static bool init;
+
+    static AudioClip Synth(string name, float dur, float echo, params L[] layers)
+    {
+        int n = (int)(SR * dur);
+        var buf = new float[n];
+        foreach (var l in layers)
+        {
+            int start = (int)(l.delay * SR);
+            float ph = 0f, y = 0f;
+            for (int i = start; i < n; i++)
+            {
+                float t = (i - start) / (float)SR;
+                float k = (i - start) / (float)(n - start);
+                float f = Mathf.Lerp(l.f0, l.f1, Mathf.Pow(k, l.curve));
+                ph += f / SR;
+                float o;
+                switch (l.wave)
+                {
+                    case 1: o = Mathf.Repeat(ph, 1f) * 2f - 1f; break;
+                    case 2: o = Mathf.Sin(ph * 6.2832f) >= 0 ? 1f : -1f; break;
+                    case 3: o = Mathf.Abs(Mathf.Repeat(ph, 1f) - .5f) * 4f - 1f; break;
+                    default: o = Mathf.Sin(ph * 6.2832f); break;
+                }
+                float s = o * (1f - l.noise) + (Random.value * 2f - 1f) * l.noise;
+                y += (s - y) * l.lp;
+                float env = Mathf.Exp(-l.decay * t) * Mathf.Min(1f, t * 400f);
+                buf[i] += y * env * l.amp;
+            }
+        }
+        if (echo > 0f)
+            for (int tap = 1; tap <= 3; tap++)
+            {
+                int d = (int)(SR * .07f * tap * 1.3f);
+                float g = echo / tap;
+                for (int i = n - 1; i >= d; i--) buf[i] += buf[i - d] * g;
+            }
+        float peak = .001f;
+        for (int i = 0; i < n; i++) peak = Mathf.Max(peak, Mathf.Abs(buf[i]));
+        float norm = .9f / peak;
+        for (int i = 0; i < n; i++)
+        {
+            float fade = Mathf.Min(1f, (n - i) / (SR * .03f));
+            buf[i] = buf[i] * norm * fade;
+        }
+        var c = AudioClip.Create(name, n, 1, SR, false);
+        c.SetData(buf, 0);
+        return c;
+    }
+
+    static void Add(string id, float dur, float echo, params L[] layers) { clips[id] = Synth(id, dur, echo, layers); }
+
+    public static void Init()
+    {
+        if (init) return;
+        init = true;
+        Add("smoky", .4f, .15f, Tone(210, 50, 1f, 9), Noise(.9f, 38, .55f), Tone(1400, 300, .3f, 60, 2));
+        Add("twins", .18f, 0f, Tone(1500, 480, .6f, 24), Tone(720, 260, .4f, 32, 1), Noise(.3f, 90, .8f));
+        Add("vulcan", .11f, 0f, Noise(.9f, 48, .6f), Tone(280, 110, .5f, 40, 1));
+        Add("thunder", 1.0f, .3f, Tone(95, 28, 1f, 4.2f), Noise(.8f, 5f, .12f), Tone(320, 80, .4f, 12, 1), Noise(.6f, 30, .6f));
+        Add("ricochet", .28f, .1f, Tone(1700, 650, .6f, 14), Tone(2500, 1100, .3f, 20, 3), Noise(.25f, 80, .8f));
+        Add("ping", .3f, .1f, Tone(2600, 2150, .5f, 11), Noise(.3f, 90, .9f), Tone(3900, 3300, .2f, 16));
+        Add("rail", .75f, .2f, Tone(3400, 120, .6f, 4.5f, 1, 0f, .5f), Noise(.5f, 8, .3f), Tone(85, 40, .9f, 6), Tone(900, 5200, .2f, 10, 0, 0f, 2f));
+        Add("shaft", .7f, .25f, Noise(1f, 32, .7f), Tone(170, 42, .9f, 6), Tone(1900, 220, .3f, 16, 1));
+        Add("hammer", .55f, .2f, Noise(1f, 11, .35f), Tone(135, 45, .9f, 8), Noise(.5f, 40, .8f));
+        Add("boom", 1.2f, .35f, Noise(1f, 4f, .1f), Tone(75, 24, 1f, 3.5f), Noise(.6f, 26, .5f), Tone(200, 50, .3f, 9, 1));
+        Add("pickup", .55f, .1f, Tone(660, 660, .5f, 9), Tone(880, 880, .5f, 9, 0, .07f), Tone(1320, 1320, .5f, 8, 0, .14f));
+        Add("flag", 1.1f, .15f, Tone(523, 523, .5f, 5, 3), Tone(659, 659, .5f, 5, 3, .11f), Tone(784, 784, .5f, 5, 3, .22f), Tone(1046, 1046, .6f, 4, 3, .33f));
+        Add("hit", .08f, 0f, Tone(1900, 1200, .8f, 50));
+        Add("kill", .4f, .1f, Tone(880, 880, .6f, 12, 3), Tone(1320, 1320, .6f, 10, 3, .08f));
+        Add("fire", .24f, 0f, Noise(.9f, 8, .22f), Tone(75, 62, .4f, 6, 1));
+        Add("freeze", .24f, 0f, Noise(.7f, 10, .8f), Tone(2500, 2700, .15f, 12));
+        Add("isida", .24f, 0f, Tone(165, 185, .6f, 6), Tone(330, 350, .2f, 6, 1));
+        Add("use", .45f, .1f, Tone(380, 1300, .6f, 6, 0, 0f, .7f), Tone(760, 2600, .2f, 8, 3));
+        Add("pump", .4f, .05f, Noise(.9f, 45, .5f), Noise(.9f, 45, .5f, .16f), Tone(300, 150, .3f, 30, 2, .16f));
+        Add("spinup", .6f, 0f, Tone(90, 420, .5f, 3, 1, 0f, 1.5f), Noise(.3f, 4, .3f));
+        Add("railcharge", 1.15f, 0f, Tone(260, 3400, .55f, .6f, 0, 0f, 1.7f), Tone(130, 1700, .3f, .8f, 3, 0f, 1.7f), Noise(.12f, .5f, .5f));
+        Add("scope", .18f, 0f, Tone(1200, 2200, .4f, 20), Noise(.3f, 60, .8f));
+        Add("tsunami", .22f, .05f, Tone(1100, 380, .6f, 22), Tone(700, 260, .5f, 26, 1, .03f), Noise(.25f, 80, .7f));
+        Add("striker", .6f, .2f, Noise(.8f, 8f, .3f), Tone(300, 1100, .4f, 5, 1, 0f, .7f), Tone(110, 60, .6f, 9));
+        Add("scorpion", .9f, .25f, Tone(95, 38, 1f, 6), Noise(.7f, 12f, .18f), Tone(900, 240, .35f, 5, 0, .05f, .6f));
+        Add("lock", .12f, 0f, Tone(1600, 1600, .6f, 25));
+        Add("thud", .35f, .1f, Tone(110, 40, 1f, 10), Noise(.5f, 30, .3f));
+    }
+
+    static AudioClip Clip(string id)
+    {
+        Init();
+        AudioClip c;
+        return clips.TryGetValue(id, out c) ? c : null;
+    }
+
+    static bool Throttle(string id)
+    {
+        float min = id == "vulcan" ? .035f : id == "fire" || id == "freeze" || id == "isida" ? .11f : .02f;
+        float l;
+        if (last.TryGetValue(id, out l) && Time.time - l < min) return true;
+        last[id] = Time.time;
+        return false;
+    }
+
+    // позиционный звук: громкость по расстоянию, стерео-панорама, лёгкий разброс высоты
+    public static void Play(string id, Vector2 pos, float vol)
+    {
+        var g = Game.I;
+        if (g == null || g.muted || g.cam == null) return;
+        var c = Clip(id);
+        if (c == null || Throttle(id)) return;
+        Vector3 rel = M.V3(pos) - g.cam.transform.position;
+        float d = Mathf.Sqrt(rel.x * rel.x + rel.z * rel.z);
+        float v = vol * Mathf.Clamp01(1f - d / 95f);
+        if (v < .01f) return;
+        Vector3 right = g.cam.transform.right;
+        float pan = d > .1f ? Mathf.Clamp((rel.x * right.x + rel.z * right.z) / d, -1f, 1f) * .7f : 0f;
+        var s = g.NextSource();
+        s.clip = c; s.volume = Mathf.Min(1f, v); s.pitch = 1f + Random.Range(-.07f, .07f); s.panStereo = pan;
+        s.Play();
+    }
+
+    // звук интерфейса/обратной связи (без расстояния)
+    public static void Play2D(string id, float vol, float pitch = 1f)
+    {
+        var g = Game.I;
+        if (g == null || g.muted) return;
+        var c = Clip(id);
+        if (c == null) return;
+        var s = g.NextSource();
+        s.clip = c; s.volume = vol; s.pitch = pitch; s.panStereo = 0f;
+        s.Play();
+    }
+}

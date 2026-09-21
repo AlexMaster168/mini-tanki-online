@@ -1,0 +1,5 @@
+UnityProject/
+Build/
+*.log
+unity_path.txt
+.claude/
