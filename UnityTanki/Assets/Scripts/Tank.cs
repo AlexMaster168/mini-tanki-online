@@ -27,8 +27,13 @@ public class Tank
 
     public float cd, charge, rc, spin, recoil, tickT;
     public int alt;
-    public int shots;
-    public float sup, over, fxOD, fxRage;
+    public int shots, lvl, skin, drone, aug;
+    public System.Collections.Generic.HashSet<string> prot;
+    public Transform droneTr; public float droneT;
+    float pSpd, pHull, pitch, roll, spinAng;
+    public float ultCd, ultLock; public bool inAlt;
+    public Tank[] chain = new Tank[4]; public int chainN;
+    public float sup, over, fxOD, fxRage, stun, fxImm, fxPierce, domeT, supLock;
     public float fxDD, fxArmor, fxSpeed, fxSlow, fxBurn, fxInv;
     public Tank burnOwner, lastAtk, killer, beamT;
     public float lastAtkT = -99f;
@@ -62,7 +67,7 @@ public class Tank
 
     public void Build(Transform parent)
     {
-        m = BuildModel(h, w, color, parent);
+        m = BuildModel(h, w, color, parent, skin);
         var g = new GameObject("beam");
         g.transform.SetParent(m.root.parent, false);
         lr = g.AddComponent<LineRenderer>();
@@ -73,6 +78,16 @@ public class Tank
         lr.sharedMaterial = Mats.Unlit(w.col);
         ring = Mats.Prim(PrimitiveType.Cylinder, m.root.parent, Vector3.zero, new Vector3(h.r * 3.1f, .02f, h.r * 3.1f), Mats.Unlit(Color.white), false);
         ring.gameObject.SetActive(false);
+        if (drone > 0)
+        {
+            var dc = Data.DroneCols[drone];
+            droneTr = new GameObject("drone").transform;
+            droneTr.SetParent(m.root.parent, false);
+            Mats.Prim(PrimitiveType.Sphere, droneTr, Vector3.zero, Vector3.one * .5f, Mats.Unlit(dc), false);
+            Mats.Prim(PrimitiveType.Cube, droneTr, new Vector3(-.42f, 0, 0), new Vector3(.5f, .05f, .26f), Mats.Metal(new Color(.15f, .16f, .2f)), false);
+            Mats.Prim(PrimitiveType.Cube, droneTr, new Vector3(.42f, 0, 0), new Vector3(.5f, .05f, .26f), Mats.Metal(new Color(.15f, .16f, .2f)), false);
+            Mats.Prim(PrimitiveType.Cylinder, droneTr, new Vector3(0, -.3f, 0), new Vector3(.12f, .12f, .12f), Mats.Unlit(dc), false);
+        }
     }
 
     // свой/союзник = зелёный, враг = красный (игрок без кольца)
@@ -89,6 +104,7 @@ public class Tank
         if (m != null && m.root != null) Object.Destroy(m.root.gameObject);
         if (lr != null) Object.Destroy(lr.gameObject);
         if (ring != null) Object.Destroy(ring.gameObject);
+        if (droneTr != null) Object.Destroy(droneTr.gameObject);
     }
 
     static Transform MakeAura(Transform parent, Color c, float radius, float y, int count, float size)
@@ -105,7 +121,159 @@ public class Tank
         return root;
     }
 
-    public static ModelParts BuildModel(HullDef h, WeaponDef w, Color col, Transform parent)
+    static Transform P(PrimitiveType t, Transform par, Vector3 pos, Vector3 sc, Material mt, Vector3 rot, bool sh = true)
+    {
+        var tr = Mats.Prim(t, par, pos, sc, mt, sh);
+        tr.localRotation = Quaternion.Euler(rot);
+        return tr;
+    }
+
+    // уникальный силуэт каждого корпуса
+    static void HullDetails(HullDef h, Transform hull, Material mc, Material light, Material dk2, Material dark, Material steel)
+    {
+        float L = h.len, W = h.wid;
+        switch (h.id)
+        {
+            case "hornet":   // острый клин и стабилизаторы
+                P(PrimitiveType.Cube, hull, new Vector3(0, .84f, L * .5f), new Vector3(W - .8f, .1f, .95f), light, new Vector3(-20, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(-W * .42f, 1.05f, -L * .36f), new Vector3(.07f, .42f, .8f), light, new Vector3(0, 0, -14));
+                P(PrimitiveType.Cube, hull, new Vector3(W * .42f, 1.05f, -L * .36f), new Vector3(.07f, .42f, .8f), light, new Vector3(0, 0, 14));
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.2f, -L * .1f), new Vector3(.25f, .1f, L * .5f), dk2, Vector3.zero);
+                break;
+            case "hunter":   // скошенный лоб и кормовой блок
+                P(PrimitiveType.Cube, hull, new Vector3(0, .95f, L * .45f), new Vector3(W - 1f, .3f, .55f), dk2, new Vector3(-32, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(0, .98f, -L * .43f), new Vector3(W - 1.3f, .4f, .42f), dk2, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(-W * .38f, 1.1f, 0), new Vector3(.1f, .16f, L * .4f), steel, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W * .38f, 1.1f, 0), new Vector3(.1f, .16f, L * .4f), steel, Vector3.zero);
+                break;
+            case "viking":   // угловатая броня
+                P(PrimitiveType.Cube, hull, new Vector3(-(W / 2 - .02f), .98f, 0), new Vector3(.14f, .55f, L * .62f), light, new Vector3(0, 0, -8));
+                P(PrimitiveType.Cube, hull, new Vector3(W / 2 - .02f, .98f, 0), new Vector3(.14f, .55f, L * .62f), light, new Vector3(0, 0, 8));
+                P(PrimitiveType.Cube, hull, new Vector3(0, .55f, L * .52f), new Vector3(W - .5f, .36f, .28f), dark, new Vector3(-12, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.26f, -L * .05f), new Vector3(W - 1.5f, .1f, L * .5f), dk2, Vector3.zero);
+                break;
+            case "wasp":     // крошечный клин со спойлером
+                P(PrimitiveType.Cube, hull, new Vector3(0, .8f, L * .5f), new Vector3(W - .7f, .08f, .9f), light, new Vector3(-24, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.18f, -L * .44f), new Vector3(W - .6f, .06f, .5f), dk2, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(-W * .3f, 1.05f, -L * .44f), new Vector3(.06f, .3f, .1f), steel, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W * .3f, 1.05f, -L * .44f), new Vector3(.06f, .3f, .1f), steel, Vector3.zero);
+                break;
+            case "dictator": // длинный командный корпус
+                P(PrimitiveType.Cube, hull, new Vector3(0, .96f, L * .46f), new Vector3(W - .8f, .34f, .5f), dk2, new Vector3(-26, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.28f, -L * .1f), new Vector3(W - 1.4f, .14f, L * .55f), light, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(-(W / 2 + .03f), .9f, 0), new Vector3(.12f, .4f, L * .7f), dark, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W / 2 + .03f, .9f, 0), new Vector3(.12f, .4f, L * .7f), dark, Vector3.zero);
+                P(PrimitiveType.Cylinder, hull, new Vector3(0, 1.45f, -L * .32f), new Vector3(.08f, .5f, .08f), steel, Vector3.zero);
+                break;
+            case "titan":    // бронированная громадина
+                P(PrimitiveType.Cube, hull, new Vector3(0, .9f, L * .52f), new Vector3(W - .3f, .8f, .45f), dk2, new Vector3(-14, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(-(W / 2 + .1f), .78f, 0), new Vector3(.28f, .82f, L * .95f), dark, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W / 2 + .1f, .78f, 0), new Vector3(.28f, .82f, L * .95f), dark, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.3f, -L * .15f), new Vector3(W - .9f, .24f, L * .58f), light, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(-W * .3f, 1.5f, L * .1f), new Vector3(.4f, .2f, .4f), steel, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W * .3f, 1.5f, L * .1f), new Vector3(.4f, .2f, .4f), steel, Vector3.zero);
+                break;
+            default:         // мамонт: тяжёлая крепость
+                P(PrimitiveType.Cube, hull, new Vector3(0, .95f, L * .5f), new Vector3(W - .4f, .72f, .38f), dk2, new Vector3(-16, 0, 0));
+                P(PrimitiveType.Cube, hull, new Vector3(-(W / 2 + .06f), .72f, 0), new Vector3(.22f, .72f, L * .92f), dark, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(W / 2 + .06f, .72f, 0), new Vector3(.22f, .72f, L * .92f), dark, Vector3.zero);
+                P(PrimitiveType.Cube, hull, new Vector3(0, 1.28f, -L * .16f), new Vector3(W - 1.1f, .2f, L * .5f), light, Vector3.zero);
+                P(PrimitiveType.Cylinder, hull, new Vector3(-W * .22f, 1.46f, -L * .22f), new Vector3(.34f, .06f, .34f), steel, Vector3.zero);
+                break;
+        }
+    }
+
+    // приметы каждого орудия
+    static void GunDetails(WeaponDef w, Transform gun, Transform tur, float d, float bw, float bl, Material dark, Material steel)
+    {
+        float z0 = .3f;
+        Material glow = Mats.Unlit(w.col), gm = Mats.Metal(M.Shade(w.col, .55f));
+        switch (w.id)
+        {
+            case "tesla":
+                for (int i = 0; i < 3; i++)
+                    P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * (.25f + i * .22f)), new Vector3(bw * (2.6f - i * .4f), .05f, bw * (2.6f - i * .4f)), glow, new Vector3(90, 0, 0), false);
+                Mats.Prim(PrimitiveType.Sphere, gun, new Vector3(0, 0, z0 + bl + .1f), Vector3.one * bw * 1.5f, glow, false);
+                Mats.Prim(PrimitiveType.Cube, tur, new Vector3(0, d * .36f, -.35f), new Vector3(.6f, .3f, .6f), gm);
+                break;
+            case "gauss":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * .3f), new Vector3(bw * 2f, bw * 2f, bl * .5f), steel);
+                for (int i = 0; i < 2; i++)
+                    Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * (.65f + i * .2f)), new Vector3(bw * 1.7f, bw * 1.7f, .1f), glow, false);
+                P(PrimitiveType.Cylinder, gun, new Vector3(0, bw * 1.5f, z0 + bl * .4f), new Vector3(.16f, .4f, .16f), steel, new Vector3(90, 0, 0));
+                break;
+            case "sledge":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl), new Vector3(bw * 4.6f, bw * 3.4f, 1f), steel);
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(-bw * 2.4f, 0, z0 + bl), new Vector3(.18f, bw * 2.4f, .7f), glow, false);
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(bw * 2.4f, 0, z0 + bl), new Vector3(.18f, bw * 2.4f, .7f), glow, false);
+                break;
+            case "smoky":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl), new Vector3(bw * 1.55f, bw * 1.55f, .22f), steel);
+                break;
+            case "twins":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * .2f), new Vector3(bw * 3.6f, bw * .7f, .28f), steel);
+                break;
+            case "vulcan":
+                P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + .1f), new Vector3(bw * 3.3f, .09f, bw * 3.3f), steel, new Vector3(90, 0, 0));
+                P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * .9f), new Vector3(bw * 3.3f, .06f, bw * 3.3f), steel, new Vector3(90, 0, 0));
+                break;
+            case "fire":
+                P(PrimitiveType.Cylinder, tur, new Vector3(0, d * .34f, -.5f), new Vector3(.5f, .4f, .5f), Mats.Metal(new Color(.55f, .18f, .08f)), new Vector3(90, 0, 0));
+                P(PrimitiveType.Cylinder, tur, new Vector3(.45f, d * .3f, -.45f), new Vector3(.32f, .34f, .32f), Mats.Metal(new Color(.55f, .18f, .08f)), new Vector3(90, 0, 0));
+                break;
+            case "freeze":
+                P(PrimitiveType.Cylinder, tur, new Vector3(-.3f, d * .34f, -.5f), new Vector3(.36f, .4f, .36f), Mats.Metal(new Color(.55f, .8f, .95f)), new Vector3(90, 0, 0));
+                P(PrimitiveType.Cylinder, tur, new Vector3(.3f, d * .34f, -.5f), new Vector3(.36f, .4f, .36f), Mats.Metal(new Color(.55f, .8f, .95f)), new Vector3(90, 0, 0));
+                break;
+            case "isida":
+                Mats.Prim(PrimitiveType.Sphere, gun, new Vector3(0, 0, z0 + bl * .55f), Vector3.one * bw * 1.7f, glow, false);
+                P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * .2f), new Vector3(bw * 1.6f, .1f, bw * 1.6f), steel, new Vector3(90, 0, 0));
+                break;
+            case "thunder":
+                for (int i = 0; i < 2; i++)
+                    P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * (.75f + i * .2f)), new Vector3(bw * 1.7f, .07f, bw * 1.7f), steel, new Vector3(90, 0, 0));
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, -bw * .9f, z0 + bl * .3f), new Vector3(bw * 1.2f, bw * .8f, bl * .5f), steel);
+                break;
+            case "ricochet":
+                for (int i = 0; i < 3; i++)
+                    P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * (.3f + i * .25f)), new Vector3(bw * 2f, .05f, bw * 2f), glow, new Vector3(90, 0, 0), false);
+                break;
+            case "rail":
+                for (int i = 0; i < 3; i++)
+                    Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * (.28f + i * .24f)), new Vector3(bw * 2.3f, bw * 2.3f, .1f), glow, false);
+                Mats.Prim(PrimitiveType.Cube, tur, new Vector3(0, d * .38f, .1f), new Vector3(.5f, .22f, .9f), gm);
+                break;
+            case "shaft":
+                P(PrimitiveType.Cylinder, gun, new Vector3(0, bw * 1.1f, z0 + bl * .45f), new Vector3(.17f, .5f, .17f), steel, new Vector3(90, 0, 0));
+                Mats.Prim(PrimitiveType.Sphere, gun, new Vector3(0, bw * 1.1f, z0 + bl * .45f + .5f), Vector3.one * .2f, glow, false);
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, -bw * .8f, z0 + bl * .2f), new Vector3(bw * 1.4f, bw * .8f, bl * .35f), steel);
+                break;
+            case "hammer":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * .32f), new Vector3(bw * 1.9f, bw * 1.9f, bl * .5f), steel);
+                Mats.Prim(PrimitiveType.Cube, tur, new Vector3(-.5f, d * .28f, -.3f), new Vector3(.34f, .3f, .5f), gm);
+                break;
+            case "tsunami":
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(-bw * 2.6f, 0, z0 + bl * .5f), new Vector3(.07f, bw * 1.6f, bl * .6f), glow, false);
+                Mats.Prim(PrimitiveType.Cube, gun, new Vector3(bw * 2.6f, 0, z0 + bl * .5f), new Vector3(.07f, bw * 1.6f, bl * .6f), glow, false);
+                break;
+            case "striker":
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Mats.Prim(PrimitiveType.Cube, tur, new Vector3(s * d * .58f, d * .16f, .2f), new Vector3(.45f, .36f, .95f), gm);
+                    for (int k = 0; k < 2; k++) Mats.Prim(PrimitiveType.Cube, tur, new Vector3(s * d * .58f + (k - .5f) * .2f, d * .16f, .7f), new Vector3(.14f, .14f, .06f), glow, false);
+                }
+                break;
+            case "scorpion":
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    Mats.Prim(PrimitiveType.Cube, tur, new Vector3(s * d * .6f, d * .22f, .1f), new Vector3(.55f, .5f, 1.15f), gm);
+                    for (int k = 0; k < 3; k++) Mats.Prim(PrimitiveType.Cube, tur, new Vector3(s * d * .6f + (k - 1f) * .17f, d * .22f, .7f), new Vector3(.12f, .12f, .06f), glow, false);
+                }
+                break;
+        }
+    }
+
+    public static ModelParts BuildModel(HullDef h, WeaponDef w, Color col, Transform parent, int skin = 0)
     {
         var m = new ModelParts();
         m.len = h.len;
@@ -118,6 +286,8 @@ public class Tank
         Material light = Mats.Metal(M.Shade(col, 1.3f)), dk2 = Mats.Metal(M.Shade(col, .7f));
         Material tread = Mats.Lit(new Color(.32f, .34f, .38f));
         float L = h.len, W = h.wid;
+        if (skin == 3) { mc = Mats.Metal(new Color(.11f, .12f, .14f)); light = Mats.Metal(new Color(.2f, .21f, .24f)); dk2 = Mats.Metal(new Color(.07f, .07f, .09f)); }
+        else if (skin == 4) { var gc = new Color(1f, .78f, .22f); mc = Mats.Metal(gc); light = Mats.Metal(M.Shade(gc, 1.15f)); dk2 = Mats.Metal(M.Shade(gc, .7f)); }
 
         Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(-(W / 2 - .3f), .38f, 0), new Vector3(.62f, .76f, L), dark);
         Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(W / 2 - .3f, .38f, 0), new Vector3(.62f, .76f, L), dark);
@@ -144,6 +314,22 @@ public class Tank
         Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(-(W / 2 - .05f), .62f, 0), new Vector3(.07f, .42f, L * .8f), steel);
         Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(W / 2 - .05f, .62f, 0), new Vector3(.07f, .42f, L * .8f), steel);
 
+        HullDetails(h, m.hullT, mc, light, dk2, dark, steel);
+        if (skin == 1)
+        {
+            var rng = new System.Random(h.id.Length * 31 + 7);
+            Material c1 = Mats.Lit(M.Shade(col, .55f)), c2 = Mats.Lit(new Color(.22f, .27f, .13f));
+            for (int i = 0; i < 9; i++)
+                Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3((float)(rng.NextDouble() - .5) * (W - 1.4f), 1.135f, (float)(rng.NextDouble() - .5) * L * .8f),
+                    new Vector3(.35f + (float)rng.NextDouble() * .5f, .03f, .3f + (float)rng.NextDouble() * .5f), i % 2 == 0 ? c1 : c2, false);
+        }
+        else if (skin == 2 || skin == 3)
+        {
+            Material gl = Mats.Unlit(skin == 3 ? Color.Lerp(col, Color.white, .25f) : col);
+            Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(-(W / 2 - .55f), 1.14f, 0), new Vector3(.07f, .04f, L * .85f), gl, false);
+            Mats.Prim(PrimitiveType.Cube, m.hullT, new Vector3(W / 2 - .55f, 1.14f, 0), new Vector3(.07f, .04f, L * .85f), gl, false);
+        }
+
         m.turT = new GameObject("Turret").transform;
         m.turT.SetParent(m.root, false);
         m.turT.localPosition = new Vector3(0, 1.4f, 0);
@@ -152,6 +338,8 @@ public class Tank
         Mats.Prim(PrimitiveType.Cylinder, m.turT, new Vector3(0, d * .3f, -.35f), new Vector3(.5f, .07f, .5f), steel);
         m.gun = new GameObject("Gun").transform;
         m.gun.SetParent(m.turT, false);
+        if (skin == 2 || skin == 3)
+            Mats.Prim(PrimitiveType.Cylinder, m.turT, new Vector3(0, d * .07f, 0), new Vector3(d * 1.02f, .03f, d * 1.02f), Mats.Unlit(skin == 3 ? Color.Lerp(col, Color.white, .25f) : col), false);
 
         float bw = w.bW, bl = w.bLen;
         if (w.barrels == 2)
@@ -175,6 +363,8 @@ public class Tank
             m.tip = tp.GetComponent<Renderer>();
         }
 
+        GunDetails(w, m.gun, m.turT, d, bw, bl, dark, steel);
+
         m.shield = MakeAura(m.root, new Color(.29f, .66f, 1f), h.r + .5f, 1.0f, 8, .32f);
         m.dd = MakeAura(m.root, new Color(1f, .42f, .16f), h.r + .9f, .6f, 6, .4f);
         m.spd = MakeAura(m.root, new Color(1f, .82f, .23f), h.r + .3f, 2.4f, 4, .3f);
@@ -186,12 +376,29 @@ public class Tank
     {
         if (m == null) return;
         m.root.gameObject.SetActive(alive);
+        if (droneTr != null) droneTr.gameObject.SetActive(alive);
         if (ring != null) { ring.gameObject.SetActive(alive && ringOn); ring.position = new Vector3(pos.x, .07f, pos.y); }
         if (!alive) { if (lr != null) lr.enabled = false; return; }
         m.root.position = new Vector3(pos.x, 0, pos.y);
-        m.hullT.rotation = Quaternion.Euler(0, hull * Mathf.Rad2Deg, 0);
-        m.turT.rotation = Quaternion.Euler(0, tur * Mathf.Rad2Deg, 0);
+        if (droneTr != null)
+        {
+            float oa = time * 1.5f + h.len;
+            droneTr.position = new Vector3(pos.x + Mathf.Sin(oa) * (R + 1.2f), 3.4f + Mathf.Sin(time * 3f) * .25f, pos.y + Mathf.Cos(oa) * (R + 1.2f));
+            droneTr.rotation = Quaternion.Euler(0, time * 180f, 0);
+        }
+        float idt = Mathf.Max(dt, .0001f);
+        float acc = Mathf.Clamp((spd - pSpd) / idt, -40f, 40f); pSpd = spd;
+        float trn = M.AngDiff(pHull, hull) / idt; pHull = hull;
+        float pT = Mathf.Clamp(-acc * .16f, -3.5f, 3.5f), rT = Mathf.Clamp(trn * Mathf.Abs(spd) * .045f, -4.5f, 4.5f);
+        pitch = Mathf.Lerp(pitch, pT, Mathf.Min(1f, dt * 8f)); roll = Mathf.Lerp(roll, rT, Mathf.Min(1f, dt * 8f));
+        float bob = Mathf.Sin(trk * 2.4f) * .035f * Mathf.Min(1f, Mathf.Abs(spd) / 6f);
+        Quaternion yawH = Quaternion.Euler(0, hull * Mathf.Rad2Deg, 0), tilt = Quaternion.Euler(pitch, 0, roll);
+        m.hullT.localPosition = new Vector3(0, bob, 0);
+        m.hullT.rotation = yawH * tilt;
+        m.turT.rotation = yawH * tilt * Quaternion.Euler(0, M.AngDiff(hull, tur) * Mathf.Rad2Deg, 0) * Quaternion.Euler(-recoil * 1.4f, 0, 0);
+        m.turT.position = m.root.position + yawH * tilt * new Vector3(0, 1.4f, 0) + new Vector3(0, bob, 0);
         m.gun.localPosition = new Vector3(0, 0, -recoil * .45f);
+        if (w.type == WType.Vulcan) { spinAng += spin * dt * 900f; m.gun.localRotation = Quaternion.Euler(0, 0, spinAng); }
 
         int nt = m.treads.Length / 2;
         float L = m.len;

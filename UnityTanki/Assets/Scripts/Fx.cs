@@ -368,6 +368,9 @@ public static class Sfx
         Add("tsunami", .22f, .05f, Tone(1100, 380, .6f, 22), Tone(700, 260, .5f, 26, 1, .03f), Noise(.25f, 80, .7f));
         Add("striker", .6f, .2f, Noise(.8f, 8f, .3f), Tone(300, 1100, .4f, 5, 1, 0f, .7f), Tone(110, 60, .6f, 9));
         Add("scorpion", .9f, .25f, Tone(95, 38, 1f, 6), Noise(.7f, 12f, .18f), Tone(900, 240, .35f, 5, 0, .05f, .6f));
+        Add("tesla", .18f, 0f, Noise(.18f, 120f, .6f), Tone(1400, 900, .3f, 30), Tone(90, 70, .3f, 8));
+        Add("gauss", .8f, .25f, Tone(180, 40, 1f, 6), Noise(.5f, 15f, .3f), Tone(1600, 300, .5f, 10, 0, 0f, .6f));
+        Add("sledge", .45f, .05f, Tone(70, 30, 1f, 7), Noise(.4f, 20f, .35f), Tone(220, 90, .5f, 14));
         Add("lock", .12f, 0f, Tone(1600, 1600, .6f, 25));
         Add("thud", .35f, .1f, Tone(110, 40, 1f, 10), Noise(.5f, 30, .3f));
     }

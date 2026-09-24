@@ -26,7 +26,7 @@ public class Bot
     public void Think(Tank b, float dt)
     {
         t -= dt; orbitT -= dt; pathT -= dt; uT -= dt;
-        b.inF = 0; b.inT = 0; b.inFire = false;
+        b.inF = 0; b.inT = 0; b.inFire = false; b.inAlt = b.h == Data.JuggHull;
         var w = b.w;
         float hpf = b.hp / b.maxhp;
         if (b.sup >= 1f && t <= 0.3f)
@@ -34,7 +34,7 @@ public class Bot
             float dn = 1e9f;
             foreach (var o in G.tanks) if (o.alive && G.Enemy(b, o)) dn = Mathf.Min(dn, (o.pos - b.pos).magnitude);
             string hid = b.h.id;
-            if ((hid == "hunter" && hpf < .55f && dn < 30f) || (hid == "mammoth" && dn < 10f) || ((hid == "viking" || hid == "hornet") && dn < 22f)) G.UseSuper(b);
+            if ((hid == "hunter" && dn < 14f) || (hid == "mammoth" && (b.fxBurn > 0 || b.freeze > .4f || b.stun > 0)) || (hid == "wasp" && dn < 9f) || (hid == "dictator" && (hpf < .6f || dn < 16f)) || (hid == "titan" && b.h != Data.JuggHull && dn < 20f) || (b.h == Data.JuggHull && hpf < .5f) || ((hid == "viking" || hid == "hornet") && dn < 24f)) G.UseSuper(b);
         }
         bool carrying = G.Carrying(b);
 
@@ -162,7 +162,7 @@ public class Bot
             float diff = Mathf.Abs(M.AngDiff(b.tur, aimA));
             bool aligned = diff < tol;
             float rng = w.range > 0 ? w.range : w.ideal * 1.4f;
-            if (w.type == WType.Cone || w.type == WType.Isida)
+            if (w.type == WType.Cone || w.type == WType.Isida || w.type == WType.Tesla)
                 b.inFire = vis && d < w.range * .95f && diff < .25f;
             else if (w.type == WType.Shaft)
             {
@@ -224,6 +224,7 @@ public class Bot
             if (o == target) s *= .8f;
             if (o.isPlayer) s *= .72f;
             if (o.fxInv > 0) s *= 3f;
+            if (o.h == Data.JuggHull) s *= .55f;                        // джагера валит вся команда
             if (G.Carrying(o)) s *= .35f;                               // бей носителя флага
             if (s < bs) { bs = s; best = o; }
         }
@@ -255,7 +256,7 @@ public class Bot
     {
         o = new Obj();
         var mode = G.S.mode;
-        if (mode == GameMode.DM) return false;
+        if (mode == GameMode.DM || mode == GameMode.TDM || mode == GameMode.ARMS || mode == GameMode.ELIM || mode == GameMode.SURV || mode == GameMode.JUGG || mode == GameMode.JUGP || mode == GameMode.JTEAM || mode == GameMode.SLEDGE) return false;
         int my = b.team;
         if (mode == GameMode.CTF)
         {
