@@ -30,7 +30,7 @@ public static class Arena
     public static Vector2[] Spawns, TsBlue, TsRed, CpPts;
     static int borderStart, builtMap = -1;
     static MapDef cur;
-    static Texture2D ftex;
+    static Texture2D ftex, ctex, ptex;
 
     static float[] R(float x, float y, float w, float h) { return new[] { x, y, w, h }; }
     static Vector2 V(float x, float y) { return new Vector2(x, y); }
@@ -75,6 +75,42 @@ public static class Arena
             blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(21,35), V(21,45) },
             cps = new[] { V(23,40), V(97,40), V(60,18), V(60,62) },
             left = new Color(.2f,1f,.7f), right = new Color(1f,.5f,.2f), wall = new Color(.16f,.2f,.2f), floorTint = new Color(.9f,1f,.95f) },
+        new MapDef {
+            name = "Пустыня", desc = "Дюны и руины: много разбросанных камней и укрытий, открытые места для манёвра.",
+            quad = new[] { R(18f,10f,6f,4f), R(30f,20f,4f,6f), R(42f,8f,5f,5f), R(12f,28f,4f,4f), R(28f,34f,6f,3f), R(46f,24f,3f,3f) },
+            center = new[] { R(53f,34f,5f,4f), R(62f,42f,5f,4f) }, contQuad = new[] { R(22f,22f,5f,2.5f) }, cont = NoRects,
+            poles = new[] { new[]{38f,14f}, new[]{82f,14f}, new[]{38f,66f}, new[]{82f,66f}, new[]{46f,40f}, new[]{74f,40f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60f,20f), V(60f,60f), V(10f,40f), V(110f,40f) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20f,36f), V(20f,44f) },
+            cps = new[] { V(23f,40f), V(97f,40f), V(60f,26f), V(60f,54f) },
+            left = new Color(1f,0.75f,0.25f), right = new Color(0.25f,0.85f,0.8f), wall = new Color(0.3f,0.24f,0.16f), floorTint = new Color(1.05f,0.9f,0.65f) },
+        new MapDef {
+            name = "Арктика", desc = "Ледяное поле: россыпь ледяных колонн, мало сплошных стен, зато много укрытий.",
+            quad = new[] { R(14f,12f,3f,3f), R(26f,8f,3f,3f), R(22f,22f,3f,3f), R(36f,16f,3f,3f), R(34f,30f,3f,3f), R(46f,10f,3f,3f), R(46f,26f,3f,3f), R(14f,29f,3f,3f) },
+            center = new[] { R(56f,36f,8f,8f) }, contQuad = NoRects, cont = NoRects,
+            poles = new[] { new[]{30f,40f}, new[]{90f,40f}, new[]{60f,14f}, new[]{60f,66f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60f,20f), V(60f,60f), V(10f,40f), V(110f,40f) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20f,36f), V(20f,44f) },
+            cps = new[] { V(23f,40f), V(97f,40f), V(60f,24f), V(60f,56f) },
+            left = new Color(0.5f,0.85f,1f), right = new Color(0.85f,0.6f,1f), wall = new Color(0.28f,0.36f,0.45f), floorTint = new Color(0.8f,0.95f,1.1f) },
+        new MapDef {
+            name = "Лабиринт", desc = "Тесные коридоры и повороты: бои на короткой дистанции, засады за каждым углом.",
+            quad = new[] { R(14f,14f,30f,3f), R(41f,14f,3f,18f), R(14f,28f,18f,3f), R(48f,22f,3f,10f) },
+            center = new[] { R(52f,30f,16f,3f), R(52f,47f,16f,3f) }, contQuad = new[] { R(26f,44f,6f,3f) }, cont = NoRects,
+            poles = new[] { new[]{30f,22f}, new[]{90f,22f}, new[]{30f,58f}, new[]{90f,58f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60f,20f), V(60f,60f), V(10f,40f), V(110f,40f) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20f,38f), V(20f,42f) },
+            cps = new[] { V(23f,40f), V(97f,40f), V(60f,22f), V(60f,58f) },
+            left = new Color(0.9f,0.3f,0.9f), right = new Color(0.3f,0.9f,0.4f), wall = new Color(0.2f,0.16f,0.25f), floorTint = new Color(0.95f,0.9f,1.05f) },
+        new MapDef {
+            name = "Каньон", desc = "Три полосы: две длинные стены по краям центра и бункер в середине. Бой идёт по коридорам.",
+            quad = new[] { R(20f,10f,3f,10f), R(30f,24f,3f,10f), R(12f,28f,10f,3f) },
+            center = new[] { R(40f,16f,40f,3f), R(40f,61f,40f,3f), R(54f,36f,12f,8f) }, contQuad = new[] { R(30f,8f,6f,3f) }, cont = NoRects,
+            poles = new[] { new[]{28f,40f}, new[]{92f,40f}, new[]{60f,10f}, new[]{60f,70f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60f,28f), V(60f,52f), V(10f,40f), V(110f,40f) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20f,36f), V(20f,44f) },
+            cps = new[] { V(23f,40f), V(97f,40f), V(60f,28f), V(60f,52f) },
+            left = new Color(1f,0.45f,0.2f), right = new Color(0.3f,0.7f,1f), wall = new Color(0.22f,0.18f,0.15f), floorTint = new Color(1.05f,0.92f,0.85f) },
     };
 
     static void Mirror4(float[] q, int kind, float hgt)
@@ -142,14 +178,16 @@ public static class Arena
 
         // пол с процедурной текстурой панелей
         if (ftex == null) ftex = Tex.Floor();
+        if (ctex == null) ctex = Tex.Concrete();
+        if (ptex == null) ptex = Tex.Plate();
         Mats.Prim(PrimitiveType.Cube, tr, new Vector3(W / 2, -.15f, H / 2), new Vector3(W, .3f, H), Mats.LitTex(ftex, new Vector2(W / 8f, H / 8f), .55f, cur.floorTint), false);
         Mats.Prim(PrimitiveType.Cube, tr, new Vector3(W / 2, -.5f, H / 2), new Vector3(500f, .2f, 500f), Mats.Lit(new Color(.05f, .06f, .08f)), false);
         // неоновое кольцо в центре
         Mats.Prim(PrimitiveType.Cylinder, tr, new Vector3(W / 2, .02f, H / 2), new Vector3(28f, .01f, 28f), Mats.Unlit(M.Shade(cur.left, .4f)), false);
         Mats.Prim(PrimitiveType.Cylinder, tr, new Vector3(W / 2, .03f, H / 2), new Vector3(27.2f, .01f, 27.2f), Mats.Unlit(new Color(.075f, .085f, .11f)), false);
 
-        Material concrete = Mats.Metal(cur.wall), cap = Mats.Metal(M.Shade(cur.wall, 1.5f));
-        Material bm = Mats.Metal(new Color(.11f, .13f, .17f)), steel = Mats.Metal(new Color(.2f, .22f, .26f));
+        Material concrete = Mats.LitTex(ctex, Vector2.one, .22f, cur.wall * 1.9f), cap = Mats.LitTex(ptex, Vector2.one, .5f, M.Shade(cur.wall, 2.4f));
+        Material bm = Mats.LitTex(ptex, Vector2.one, .5f, new Color(.16f, .19f, .25f)), steel = Mats.Metal(new Color(.2f, .22f, .26f));
         int ci = 0;
         for (int i = 0; i < walls.Count; i++)
         {
@@ -157,7 +195,7 @@ public static class Arena
             float cx = w.x + w.w / 2, cz = w.y + w.h / 2;
             if (i >= borderStart)
             {
-                Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, 2.5f, cz), new Vector3(w.w, 5f, w.h), bm);
+                Mats.Box(tr, new Vector3(cx, 2.5f, cz), new Vector3(w.w, 5f, w.h), bm, 5f);
                 continue;
             }
             if (w.kind == 2)
@@ -175,8 +213,8 @@ public static class Arena
             if (w.kind == 1)
             {
                 Color cc = ContCols[ci++ % ContCols.Length];
-                Material cm = Mats.Metal(cc);
-                Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, w.hgt / 2, cz), new Vector3(w.w, w.hgt, w.h), cm);
+                Material cm = Mats.LitTex(ptex, Vector2.one, .55f, cc * 1.25f);
+                Mats.Box(tr, new Vector3(cx, w.hgt / 2, cz), new Vector3(w.w, w.hgt, w.h), cm, 3f);
                 Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, w.hgt + .06f, cz), new Vector3(w.w + .1f, .12f, w.h + .1f), Mats.Metal(M.Shade(cc, 1.3f)));
                 Material rib = Mats.Metal(M.Shade(cc, .6f));
                 bool alongX = w.w >= w.h;
@@ -191,8 +229,8 @@ public static class Arena
             // бетонный блок с неоновой окантовкой (левая половина — цвет 1, правая — цвет 2)
             Color neon = cx < W / 2 - 5f ? Cyan : cx > W / 2 + 5f ? Pink : Violet;
             Material nm = Mats.Unlit(neon);
-            Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, w.hgt / 2, cz), new Vector3(w.w, w.hgt, w.h), concrete);
-            Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, w.hgt + .12f, cz), new Vector3(w.w + .2f, .25f, w.h + .2f), cap);
+            Mats.Box(tr, new Vector3(cx, w.hgt / 2, cz), new Vector3(w.w, w.hgt, w.h), concrete, 6f);
+            Mats.Box(tr, new Vector3(cx, w.hgt + .12f, cz), new Vector3(w.w + .2f, .25f, w.h + .2f), cap, 3f);
             if (w.w >= w.h)
             {
                 Mats.Prim(PrimitiveType.Cube, tr, new Vector3(cx, w.hgt + .3f, w.y + .18f), new Vector3(w.w + .1f, .1f, .14f), nm, false);

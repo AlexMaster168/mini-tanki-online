@@ -26,20 +26,24 @@ public class Settings
         if (m == GameMode.JUGG) return new[] { 1000, 1500, 2500 };
         if (m == GameMode.JUGP) return new[] { 30, 50, 80 };
         if (m == GameMode.JTEAM) return new[] { 3, 5, 8 };
+        if (m == GameMode.BOMB || m == GameMode.PAYLOAD) return new[] { 2, 3, 5 };
+        if (m == GameMode.FOOTBALL) return new[] { 3, 5, 10 };
         return new[] { 10, 15, 25 };
     }
     public static string LimitLabel(GameMode m)
     {
         if (m == GameMode.CTF) return "Захватов флага до победы";
         if (m == GameMode.CP || m == GameMode.KOTH) return "Очков до победы";
-        if (m == GameMode.TDM) return "Фрагов команды до победы";
+        if (m == GameMode.TDM) return "Убийств команды до победы";
         if (m == GameMode.ARMS) return "Уровней оружия до победы";
         if (m == GameMode.ELIM) return "Раундов до победы";
         if (m == GameMode.SURV) return "Волн для победы";
         if (m == GameMode.JUGG) return "HP джагера на каждого охотника";
         if (m == GameMode.JUGP) return "Киллов до победы";
         if (m == GameMode.JTEAM) return "Убийств вражеского джагера до победы";
-        return "Фрагов до победы";
+        if (m == GameMode.BOMB || m == GameMode.PAYLOAD) return "Раундов до победы";
+        if (m == GameMode.FOOTBALL) return "Голов до победы";
+        return "Убийств до победы";
     }
     public static bool IsTeam(GameMode m) { return m != GameMode.DM && m != GameMode.ARMS && m != GameMode.SLEDGE; }
     public static readonly string[] ArmsOrder = { "smoky", "twins", "thunder", "ricochet", "vulcan", "hammer", "fire", "freeze", "isida", "striker", "tsunami", "scorpion", "rail", "shaft", "magnum" };
@@ -49,7 +53,7 @@ public class Settings
         hk = PlayerPrefs.GetString("mt_hk", hk);
         diff = Mathf.Clamp(PlayerPrefs.GetInt("mt_diff2", diff), 0, 2);
         bots = Mathf.Clamp(PlayerPrefs.GetInt("mt_bots2", 9), 2, 12);
-        mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt("mt_mode", (int)mode), 0, 11);
+        mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt("mt_mode", (int)mode), 0, 14);
         limit = PlayerPrefs.GetInt("mt_limit", limit);
         sens = Mathf.Clamp(PlayerPrefs.GetFloat("mt_sens", sens), .8f, 4.5f);
         map = Mathf.Clamp(PlayerPrefs.GetInt("mt_map", map), 0, Arena.Maps.Length - 1);
@@ -127,8 +131,21 @@ public partial class Game : MonoBehaviour
     class Bomb { public Vector2 pos; public float t; public Transform vis; public Tank owner; }
     List<Bomb> bombs = new List<Bomb>();
     float[] reveal = new float[3];
+    int nadeAim = -1;
+    class Nade { public int kind; public Vector2 a, b; public float t, dur, peak; public Transform vis; public Tank owner; }
+    class Strike { public Vector2 pos; public float t, dmg, R; public Tank owner; }
+    class Mine { public Vector2 pos; public float arm, life; public Tank owner; public Transform vis; }
+    class Orb { public Vector2 p, v; public float life, zapT, age; public Tank owner; public Transform vis; }
+    List<Nade> nades = new List<Nade>(); List<Strike> strikes = new List<Strike>(); List<Mine> mines = new List<Mine>(); List<Orb> orbs = new List<Orb>();
     Tank jugg, jugg2;
     bool garage;
+    // Бомба / Эскорт: атака и защита по раундам
+    public int atkTeam; public Tank bombCarrier; public Vector2 bombPos; public bool bombPlanted;
+    float plantProg, defuseProg, fuse, adT, cartS, cartTotal;
+    List<Vector2> cartPath; List<float> cartCum;
+    Transform bombGo, siteDisc, baseDisc, cartGo;
+    public Vector2 SitePos { get { return new Vector2(atkTeam == 0 ? Arena.W - 5.5f : 5.5f, 40f); } }
+    public Vector2 AtkBase { get { return new Vector2(atkTeam == 0 ? 5.5f : Arena.W - 5.5f, 40f); } }
     int wave, lives, round, hillIdx; float waveT, roundT, hillT; bool roundEnding, survWin;
     public Tank player;
     public float time, matchT;
@@ -219,19 +236,68 @@ public partial class Game : MonoBehaviour
         QualitySettings.pixelLightCount = 6;
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
 
-        var sun = new GameObject("MiniTanki Sun").AddComponent<Light>();
+        sunL = new GameObject("MiniTanki Sun").AddComponent<Light>();
+        var sun = sunL;
         sun.type = LightType.Directional;
         sun.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
         sun.color = new Color(1f, .94f, .84f);
         sun.intensity = 1.0f;
         sun.shadows = LightShadows.Soft;
         sun.shadowStrength = .9f;
-        var fill = new GameObject("MiniTanki Fill").AddComponent<Light>();
+        fillL = new GameObject("MiniTanki Fill").AddComponent<Light>();
+        var fill = fillL;
         fill.type = LightType.Directional;
         fill.transform.rotation = Quaternion.Euler(30f, 145f, 0f);
         fill.color = new Color(.45f, .6f, 1f);
         fill.intensity = .35f;
         fill.shadows = LightShadows.None;
+        sun.shadowNormalBias = .6f; sun.shadowBias = .04f;
+        RenderSettings.reflectionIntensity = 1f;
+        RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
+        RenderSettings.defaultReflectionResolution = 128;
+        cam.allowMSAA = true;
+        PostFX.Attach(cam);
+        ApplyAtmosphere(0);
+    }
+
+    Light sunL, fillL;
+    class Atmo
+    {
+        public Color sky, ground, ambSky, ambEq, ambGnd, fog, sun, fill, tint, shadows;
+        public float exp, dens, sunI, fillI, sunPitch, sunYaw, thick, bloom, sat, expo;
+    }
+    static Color Cl(float r, float g, float b) { return new Color(r, g, b); }
+    // атмосфера каждой карты: небо, туман, свет и цветокор
+    static readonly Atmo[] Atmos =
+    {
+        new Atmo { sky = Cl(.28f,.36f,.62f), ground = Cl(.10f,.12f,.18f), ambSky = Cl(.42f,.52f,.72f), ambEq = Cl(.28f,.31f,.40f), ambGnd = Cl(.12f,.13f,.17f), fog = Cl(.09f,.12f,.19f), sun = Cl(1f,.94f,.84f), fill = Cl(.45f,.6f,1f), tint = Cl(.9f,.97f,1.08f), shadows = Cl(.02f,.04f,.10f), exp = .85f, dens = .0028f, sunI = 1.05f, fillI = .35f, sunPitch = 50, sunYaw = -35, thick = 1.15f, bloom = .8f, sat = 1.14f, expo = 1.08f },
+        new Atmo { sky = Cl(.55f,.34f,.2f), ground = Cl(.14f,.09f,.06f), ambSky = Cl(.55f,.42f,.32f), ambEq = Cl(.36f,.27f,.2f), ambGnd = Cl(.14f,.1f,.08f), fog = Cl(.2f,.13f,.08f), sun = Cl(1f,.72f,.42f), fill = Cl(.3f,.55f,.7f), tint = Cl(1.08f,.98f,.88f), shadows = Cl(.06f,.03f,.02f), exp = .8f, dens = .0042f, sunI = 1.05f, fillI = .3f, sunPitch = 38, sunYaw = 60, thick = 1.6f, bloom = .85f, sat = 1.12f, expo = 1.06f },
+        new Atmo { sky = Cl(.34f,.22f,.5f), ground = Cl(.09f,.07f,.14f), ambSky = Cl(.44f,.38f,.66f), ambEq = Cl(.3f,.26f,.44f), ambGnd = Cl(.1f,.09f,.16f), fog = Cl(.12f,.08f,.2f), sun = Cl(.95f,.8f,1f), fill = Cl(1f,.4f,.6f), tint = Cl(1.04f,.95f,1.1f), shadows = Cl(.05f,.02f,.1f), exp = .75f, dens = .0034f, sunI = .95f, fillI = .5f, sunPitch = 44, sunYaw = 150, thick = 1.3f, bloom = 1f, sat = 1.16f, expo = 1.05f },
+        new Atmo { sky = Cl(.7f,.45f,.28f), ground = Cl(.16f,.12f,.1f), ambSky = Cl(.6f,.5f,.42f), ambEq = Cl(.4f,.34f,.3f), ambGnd = Cl(.16f,.13f,.11f), fog = Cl(.24f,.17f,.12f), sun = Cl(1f,.78f,.5f), fill = Cl(.4f,.5f,.8f), tint = Cl(1.07f,.98f,.9f), shadows = Cl(.04f,.03f,.05f), exp = .95f, dens = .0026f, sunI = 1.15f, fillI = .3f, sunPitch = 30, sunYaw = -70, thick = 1.5f, bloom = .7f, sat = 1.1f, expo = 1.08f },
+        new Atmo { sky = Cl(.45f,.6f,.85f), ground = Cl(.55f,.42f,.28f), ambSky = Cl(.66f,.66f,.72f), ambEq = Cl(.55f,.46f,.36f), ambGnd = Cl(.36f,.28f,.2f), fog = Cl(.58f,.48f,.36f), sun = Cl(1f,.93f,.78f), fill = Cl(.6f,.7f,1f), tint = Cl(1.06f,1f,.92f), shadows = Cl(.05f,.03f,.02f), exp = 1.15f, dens = .0022f, sunI = 1.3f, fillI = .35f, sunPitch = 62, sunYaw = 20, thick = .9f, bloom = .55f, sat = 1.08f, expo = 1.02f },
+        new Atmo { sky = Cl(.5f,.66f,.9f), ground = Cl(.5f,.6f,.72f), ambSky = Cl(.62f,.72f,.9f), ambEq = Cl(.5f,.58f,.7f), ambGnd = Cl(.34f,.4f,.5f), fog = Cl(.55f,.66f,.8f), sun = Cl(.9f,.95f,1f), fill = Cl(.7f,.85f,1f), tint = Cl(.94f,1f,1.1f), shadows = Cl(.02f,.04f,.09f), exp = 1.1f, dens = .0034f, sunI = 1.05f, fillI = .5f, sunPitch = 36, sunYaw = -120, thick = .8f, bloom = .7f, sat = 1.05f, expo = 1.05f },
+        new Atmo { sky = Cl(.15f,.28f,.22f), ground = Cl(.05f,.09f,.08f), ambSky = Cl(.26f,.42f,.36f), ambEq = Cl(.18f,.28f,.24f), ambGnd = Cl(.07f,.11f,.1f), fog = Cl(.05f,.11f,.09f), sun = Cl(.7f,1f,.85f), fill = Cl(.4f,.9f,.7f), tint = Cl(.92f,1.06f,.98f), shadows = Cl(.01f,.05f,.04f), exp = .7f, dens = .0046f, sunI = .85f, fillI = .5f, sunPitch = 55, sunYaw = 100, thick = 1f, bloom = .95f, sat = 1.12f, expo = 1.08f },
+        new Atmo { sky = Cl(.75f,.34f,.2f), ground = Cl(.2f,.1f,.07f), ambSky = Cl(.62f,.42f,.34f), ambEq = Cl(.42f,.28f,.22f), ambGnd = Cl(.17f,.1f,.08f), fog = Cl(.28f,.13f,.09f), sun = Cl(1f,.6f,.32f), fill = Cl(.35f,.4f,.8f), tint = Cl(1.1f,.96f,.86f), shadows = Cl(.06f,.02f,.03f), exp = .95f, dens = .003f, sunI = 1.2f, fillI = .35f, sunPitch = 22, sunYaw = -50, thick = 1.7f, bloom = .8f, sat = 1.14f, expo = 1.06f },
+    };
+
+    void ApplyAtmosphere(int map)
+    {
+        var a = Atmos[((map % 8) + 8) % 8];
+        var sk = RenderSettings.skybox;
+        if (sk != null)
+        {
+            if (sk.HasProperty("_SkyTint")) sk.SetColor("_SkyTint", a.sky);
+            if (sk.HasProperty("_GroundColor")) sk.SetColor("_GroundColor", a.ground);
+            if (sk.HasProperty("_Exposure")) sk.SetFloat("_Exposure", a.exp);
+            if (sk.HasProperty("_AtmosphereThickness")) sk.SetFloat("_AtmosphereThickness", a.thick);
+        }
+        RenderSettings.ambientSkyColor = a.ambSky; RenderSettings.ambientEquatorColor = a.ambEq; RenderSettings.ambientGroundColor = a.ambGnd;
+        RenderSettings.fogColor = a.fog; RenderSettings.fogDensity = a.dens;
+        if (sunL != null) { sunL.color = a.sun; sunL.intensity = a.sunI; sunL.transform.rotation = Quaternion.Euler(a.sunPitch, a.sunYaw, 0f); }
+        if (fillL != null) { fillL.color = a.fill; fillL.intensity = a.fillI; fillL.transform.rotation = Quaternion.Euler(30f, a.sunYaw + 180f, 0f); }
+        var pf = PostFX.I;
+        if (pf != null) { pf.tint = new Color(a.tint.r, a.tint.g, a.tint.b, .35f); pf.shadows = new Color(a.shadows.r, a.shadows.g, a.shadows.b, 1f); pf.bloom = a.bloom * .35f; pf.sat = 1f + (a.sat - 1f) * .6f; pf.exposure = 1f + (a.expo - 1f) * .4f; }
+        DynamicGI.UpdateEnvironment();
     }
 
     void BuildHangar()
@@ -262,6 +328,7 @@ public partial class Game : MonoBehaviour
         if (Arena.root != null) Arena.root.SetActive(false);
         RebuildPreview();
         cam.fieldOfView = 42f;
+        ApplyAtmosphere(0);
         PlayMusic(false);
     }
 
@@ -280,6 +347,12 @@ public partial class Game : MonoBehaviour
         wrecks.Clear(); lastMark.Clear();
         foreach (var bb in bombs) if (bb.vis != null) Destroy(bb.vis.gameObject);
         bombs.Clear();
+        foreach (var nd in nades) if (nd.vis != null) Destroy(nd.vis.gameObject);
+        nades.Clear(); strikes.Clear();
+        foreach (var mn in mines) if (mn.vis != null) Destroy(mn.vis.gameObject);
+        mines.Clear();
+        foreach (var ob in orbs) if (ob.vis != null) Destroy(ob.vis.gameObject);
+        orbs.Clear();
         if (marksRoot != null) Destroy(marksRoot.gameObject);
         marksRoot = null; markIdx = 0; scorchIdx = 0; System.Array.Clear(marks, 0, marks.Length); System.Array.Clear(scorch, 0, scorch.Length);
         if (modeRoot != null) Destroy(modeRoot.gameObject);
@@ -293,17 +366,18 @@ public partial class Game : MonoBehaviour
     // ================= старт матча =================
     public void StartMatch()
     {
-        S.Save();
+        if (!selfTest && !uiAudit) S.Save();
         ClearMatch();
         Arena.SelectMap(S.map);
         Arena.Build();
+        ApplyAtmosphere(S.map);
         Arena.root.SetActive(true);
         hangar.gameObject.SetActive(false);
         if (preview != null) { Destroy(preview.root.gameObject); preview = null; }
 
         time = 0; matchT = TIME_LIMIT; puTimer = 3f; ended = false; score[0] = score[1] = 0; cpAcc = 0;
-        if (S.mode == GameMode.SURV) matchT = 1800f; else if (S.mode == GameMode.ELIM) matchT = 900f; else if (S.mode == GameMode.ARMS) matchT = 600f; else if (S.mode == GameMode.JUGG || S.mode == GameMode.JUGP) matchT = 300f; else if (S.mode == GameMode.JTEAM) matchT = 420f;
-        reveal[0] = reveal[1] = reveal[2] = 0; jugg = jugg2 = null; wave = 0; lives = 12; round = 1; waveT = 4f; roundEnding = false; survWin = false; hillIdx = 0; hillT = 40f;
+        if (S.mode == GameMode.SURV) matchT = 1800f; else if (S.mode == GameMode.ELIM) matchT = 900f; else if (S.mode == GameMode.ARMS) matchT = 600f; else if (S.mode == GameMode.JUGG || S.mode == GameMode.JUGP) matchT = 300f; else if (S.mode == GameMode.JTEAM) matchT = 420f; else if (S.mode == GameMode.BOMB || S.mode == GameMode.PAYLOAD) matchT = 1500f; else if (S.mode == GameMode.FOOTBALL) matchT = 600f;
+        reveal[0] = reveal[1] = reveal[2] = 0; jugg = jugg2 = null; nadeAim = -1; ballCarrier = null; ballGo = null; atkTeam = 0; bombCarrier = null; bombPlanted = false; cartPath = null; wave = 0; lives = 12; round = 1; waveT = 4f; roundEnding = false; survWin = false; hillIdx = 0; hillT = 40f;
         bool team = Settings.IsTeam(S.mode);
         tanksRoot = new GameObject("Tanks").transform;
         marksRoot = new GameObject("Marks").transform;
@@ -364,11 +438,13 @@ public partial class Game : MonoBehaviour
             Spawn(t);
         }
         for (int i = 0; i < 4; i++) inv[i] = 50;
+        for (int i = 4; i < 9; i++) inv[i] = 30;
+        System.Array.Clear(invCd, 0, 9);
         for (int i = 0; i < 5; i++) SpawnPU(false);
         player.fxInv = 3f;
 
         state = GState.Play;
-        Cursor.lockState = CursorLockMode.Locked;
+        if (!uiAudit) Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         cam.fieldOfView = 60f;
         cam.transform.position = M.V3(player.pos, 6f);
@@ -395,6 +471,31 @@ public partial class Game : MonoBehaviour
                 flags.Add(f);
             }
         }
+        else if (S.mode == GameMode.FOOTBALL) BuildFootballObjects(mt);
+        else if (S.mode == GameMode.BOMB || S.mode == GameMode.PAYLOAD)
+        {
+            siteDisc = Mats.Prim(PrimitiveType.Cylinder, mt, new Vector3(0, .05f, 0), new Vector3(10f, .03f, 10f), Mats.Unlit(Color.white), false);
+            baseDisc = Mats.Prim(PrimitiveType.Cylinder, mt, new Vector3(0, .05f, 0), new Vector3(9f, .03f, 9f), Mats.Unlit(Color.gray), false);
+            if (S.mode == GameMode.BOMB)
+                bombGo = Mats.Prim(PrimitiveType.Sphere, mt, Vector3.zero, Vector3.one * .9f, Mats.Unlit(new Color(1f, .2f, .1f)), false);
+            else
+            {
+                cartGo = new GameObject("Cart").transform;
+                cartGo.SetParent(mt, false);
+                Material cm = Mats.Metal(new Color(.9f, .45f, .1f)), dk = Mats.Metal(new Color(.12f, .13f, .16f));
+                Mats.Prim(PrimitiveType.Cube, cartGo, new Vector3(0, 1f, 0), new Vector3(2.4f, 1.2f, 4.4f), cm);
+                Mats.Prim(PrimitiveType.Cube, cartGo, new Vector3(0, 1.9f, 1.3f), new Vector3(2.2f, 1f, 1.6f), dk);
+                Mats.Prim(PrimitiveType.Cube, cartGo, new Vector3(0, 1.9f, -.7f), new Vector3(1.6f, .8f, 2.2f), Mats.Metal(new Color(.4f, .42f, .46f)));
+                for (int wz = -1; wz <= 1; wz += 2)
+                    for (int wx = -1; wx <= 1; wx += 2)
+                    {
+                        var wh = Mats.Prim(PrimitiveType.Cylinder, cartGo, new Vector3(wx * 1.3f, .5f, wz * 1.4f), new Vector3(1f, .3f, 1f), dk);
+                        wh.localRotation = Quaternion.Euler(0, 0, 90);
+                    }
+                Mats.Prim(PrimitiveType.Cube, cartGo, new Vector3(0, 2.6f, 0), new Vector3(1.2f, .25f, 1.2f), Mats.Unlit(new Color(1f, .3f, .1f)), false);
+            }
+            SetupADRound();
+        }
         else if (S.mode == GameMode.KOTH)
         {
             var pt = Arena.CpPts[0];
@@ -420,7 +521,7 @@ public partial class Game : MonoBehaviour
 
     // ================= утилиты =================
     public bool Enemy(Tank a, Tank b) { return a != b && (a.team < 0 || a.team != b.team); }
-    public bool Carrying(Tank t) { for (int i = 0; i < flags.Count; i++) if (flags[i].carrier == t) return true; return false; }
+    public bool Carrying(Tank t) { for (int i = 0; i < flags.Count; i++) if (flags[i].carrier == t) return true; return bombCarrier == t || ballCarrier == t; }
     Vector2[] SpawnList(Tank t) { return !Settings.IsTeam(S.mode) || t.team < 0 ? Arena.Spawns : t.team == 0 ? Arena.TsBlue : Arena.TsRed; }
 
     void Spawn(Tank t)
@@ -449,7 +550,7 @@ public partial class Game : MonoBehaviour
     {
         pops.Add(new Popup { pos = M.V3(pos, 3f), txt = txt, col = col, life = 1f, big = big });
     }
-    void Msg(string s, Color c) { feed.Insert(0, new FeedItem { msg = s, cv = c, t = 6f }); if (feed.Count > 6) feed.RemoveAt(6); }
+    void Msg(string s, Color c) { Dbg(s); feed.Insert(0, new FeedItem { msg = s, cv = c, t = 6f }); if (feed.Count > 6) feed.RemoveAt(6); }
 
     Transform GetBall(Material m, Vector3 pos, Color c, float r)
     {
@@ -484,13 +585,14 @@ public partial class Game : MonoBehaviour
 
     void PlayMusic(bool battle)
     {
-        var c = battle ? Music.Battle : Music.Lobby;
+        var c = battle ? Music.GetBattle(S.map) : Music.Lobby;
         if (musicSrc.clip != c) { musicSrc.clip = c; musicSrc.Play(); }
     }
 
     void Update()
     {
         float dt = Mathf.Min(.033f, Time.deltaTime);
+        if (selfTest) return;
         musicSrc.volume = muted ? 0f : state == GState.Paused ? .1f : state == GState.Lobby ? .3f : .24f;
         if (state == GState.Lobby) { LobbyUpdate(dt); return; }
         if (state == GState.Play)
@@ -518,7 +620,7 @@ public partial class Game : MonoBehaviour
     {
         if (state != GState.Paused) return;
         state = GState.Play;
-        Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
+        if (!uiAudit) Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
     }
 
     void LobbyUpdate(float dt)
@@ -534,6 +636,7 @@ public partial class Game : MonoBehaviour
         time += dt; startHint -= dt; medalT -= dt;
         if (!ended) { matchT -= dt; if (matchT <= 0) EndMatch(); }
         for (int ri = 0; ri < 3; ri++) reveal[ri] = Mathf.Max(0, reveal[ri] - dt);
+        for (int ci = 0; ci < 9; ci++) invCd[ci] = Mathf.Max(0, invCd[ci] - dt);
         puTimer -= dt;
         if (puTimer <= 0) { puTimer = 8f + Random.value * 4f; SpawnPU(true); }
         PlayerInput(dt);
@@ -542,14 +645,14 @@ public partial class Game : MonoBehaviour
         {
             var t = tanks[i];
             if (!t.alive) { t.respT -= dt; if (t.respT <= 0 && !ended && S.mode != GameMode.ELIM && !((S.mode == GameMode.SURV || S.mode == GameMode.JUGG) && t.team == 1)) Spawn(t); continue; }
-            if (t.ai != null) t.ai.Think(t, dt);
+            if (t.ai != null) { t.ai.Think(t, dt); t.nadeT -= dt; if (t.nadeT <= 0) { t.nadeT = Random.Range(9f, 16f); BotNade(t); } }
             t.fxDD = Mathf.Max(0, t.fxDD - dt); t.fxArmor = Mathf.Max(0, t.fxArmor - dt);
             t.fxSpeed = Mathf.Max(0, t.fxSpeed - dt); t.fxSlow = Mathf.Max(0, t.fxSlow - dt);
             t.stun = Mathf.Max(0, t.stun - dt); t.fxImm = Mathf.Max(0, t.fxImm - dt); t.fxPierce = Mathf.Max(0, t.fxPierce - dt); t.supLock = Mathf.Max(0, t.supLock - dt);
             if (t.domeT > 0) { t.domeT -= dt; if ((int)(time * 2f) != (int)((time - dt) * 2f)) Fx.I.Ring3(M.V3(t.pos), 12f, .6f, new Color(.7f, .8f, 1f)); }
             t.fxOD = Mathf.Max(0, t.fxOD - dt); t.fxRage = Mathf.Max(0, t.fxRage - dt); t.over = t.over > 0 ? Mathf.Max(0, t.over - t.maxhp * .012f * dt) : 0;
-            t.sup = Mathf.Min(1f, t.sup + dt / 45f);
-            if (t.drone == 1) t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .012f * dt);
+            t.sup = Mathf.Min(1f, t.sup + dt / 25f);
+            if (t.drone == 1) t.hp = Mathf.Min(t.maxhp, t.hp + Mathf.Min(t.maxhp * .012f, 20f) * dt);
             if (t.drone == 5) { t.droneT -= dt; if (t.droneT <= 0) { t.droneT = 1.3f; DroneShot(t); } }
             t.fxBurn = Mathf.Max(0, t.fxBurn - dt); t.fxInv = Mathf.Max(0, t.fxInv - dt);
             t.freeze = Mathf.Max(0, t.freeze - dt * .35f);
@@ -575,9 +678,12 @@ public partial class Game : MonoBehaviour
             CollectPU(t);
         }
         TankCollide();
+        foreach (var ut in tanks) if (ut.alive) Unstuck(ut);
         UpdProjs(dt);
         UpdWrecks(dt);
         UpdBombs(dt);
+        UpdNades(dt);
+        UpdOrbs(dt);
         UpdModes(dt);
         UpdVisuals(dt);
 
@@ -600,6 +706,7 @@ public partial class Game : MonoBehaviour
 
     void PlayerInput(float dt)
     {
+        if (selfTest) return;
         var p = player;
         Vector2 md = Inp.MouseDelta;
         if (!ended)
@@ -620,6 +727,15 @@ public partial class Game : MonoBehaviour
         if (Inp.Down(K.N4)) UseItem(3);
         if (Inp.Down(K.E)) UseSuper(p);
         p.inAlt = Inp.Aim;
+        if (Inp.Down(K.F)) PassBall(p);
+        for (int gk = 0; gk < 5; gk++)
+        {
+            K key = (K)((int)K.N5 + gk);
+            if (Inp.Held(key)) nadeAim = 4 + gk;
+            else if (nadeAim == 4 + gk) { UseNade(4 + gk); nadeAim = -1; }
+        }
+        if (nadeAim >= 0 && ((int)(time * 12f) != (int)((time - dt) * 12f)))
+            Fx.I.Ring3(M.V3(NadeAim(p), .1f), NadeRadius(nadeAim - 4), .12f, Data.NadeCols[nadeAim - 4]);
     }
 
     // ================= движение =================
@@ -639,8 +755,7 @@ public partial class Game : MonoBehaviour
         float target = t.inF * h.spd * sm * (t.inF < 0 ? .7f : 1f) * slowT;
         t.spd += (target - t.spd) * Mathf.Min(1f, dt * 5f);
         Vector2 old = t.pos;
-        t.pos += M.Dir(t.hull) * t.spd * dt;
-        Arena.ResolveWalls(ref t.pos, t.R);
+        Shove(t, M.Dir(t.hull) * t.spd * dt);
         Vector2 moved = t.pos - old;
         t.vel = Vector2.Lerp(t.vel, moved / Mathf.Max(dt, .0001f), .25f);
         t.trk += Vector2.Dot(moved, M.Dir(t.hull));
@@ -651,6 +766,53 @@ public partial class Game : MonoBehaviour
         if (t.w.type == WType.Rail && t.rc > 0) ts *= .5f;
         if (t.w.type == WType.Vulcan && t.inFire && t.spin > .1f) ts *= .7f;
         t.tur += Mathf.Clamp(da, -ts * dt, ts * dt);
+    }
+
+    // лечение: доля от максимума, но не больше cap (джагера аптечками не отхилить)
+    // джагер огромный по HP: любое лечение (аптечки с дропа, медик, дрон) для него слабенькое
+    float Heal(Tank t, float frac, float cap) { return t.h == Data.JuggHull ? Mathf.Min(t.maxhp * frac * .03f, 250f) : Mathf.Min(t.maxhp * frac, cap); }
+
+    // безопасный сдвиг: мелкими шагами, с проверкой стен и границ карты (без тоннелирования)
+    public void Shove(Tank o, Vector2 delta)
+    {
+        float len = delta.magnitude;
+        if (len < .001f) return;
+        int n = Mathf.Max(1, Mathf.CeilToInt(len / .35f));
+        Vector2 step = delta / n;
+        for (int i = 0; i < n; i++)
+        {
+            Vector2 old = o.pos;
+            o.pos += step;
+            Arena.ResolveWalls(ref o.pos, o.R);
+            o.pos.x = Mathf.Clamp(o.pos.x, o.R, Arena.W - o.R);
+            o.pos.y = Mathf.Clamp(o.pos.y, o.R, Arena.H - o.R);
+            if ((o.pos - old).sqrMagnitude < 1e-6f) break;
+        }
+    }
+
+    bool InWall(Vector2 p, float pad)
+    {
+        for (int i = 0; i < Arena.walls.Count; i++)
+        {
+            var w = Arena.walls[i];
+            if (p.x > w.x - pad && p.x < w.x + w.w + pad && p.y > w.y - pad && p.y < w.y + w.h + pad) return true;
+        }
+        return false;
+    }
+
+    // если танк всё же оказался внутри стены или за краем карты — вытаскиваем на свободное место
+    void Unstuck(Tank t)
+    {
+        bool bad = t.pos.x < 0 || t.pos.y < 0 || t.pos.x > Arena.W || t.pos.y > Arena.H || InWall(t.pos, .1f);
+        if (!bad) return;
+        for (int r = 1; r <= 16; r++)
+            for (int k = 0; k < 16; k++)
+            {
+                Vector2 c = t.pos + M.Dir(k * M.TAU / 16f) * r;
+                c.x = Mathf.Clamp(c.x, t.R, Arena.W - t.R); c.y = Mathf.Clamp(c.y, t.R, Arena.H - t.R);
+                if (!InWall(c, t.R * .8f)) { t.pos = c; return; }
+            }
+        t.pos = Arena.Spawns[0];
     }
 
     void TankCollide()
@@ -678,8 +840,15 @@ public partial class Game : MonoBehaviour
         if (att != null && att != t && !Enemy(att, t)) return 0f;
         if (att != null && att.fxDD > 0) amt *= 2f;
         if (att != null && att.ai != null && att.h != Data.JuggHull) amt *= att.ai.D.dmg;
-        bool pierce = att != null && att.fxPierce > 0;
+        bool pierce = att != null && (att.fxPierce > 0 || att.aug == 9);
         if (att != null && att.aug == 3) amt *= 1.2f; else if (att != null && att.aug == 4) amt *= .9f;
+        else if (att != null && att.aug == 8) amt *= 1.6f; else if (att != null && att.aug == 12) amt *= 1.25f;
+        else if (att != null && att.aug == 7 && !cont && att != t && ++att.augCnt % 3 == 0)
+        {
+            amt *= 3f;
+            Fx.I.Burst(M.V3(t.pos, 1.4f), 14, new Color(1f, .8f, .2f), 12f, .5f, .4f);
+            Sfx.Play("thud", t.pos, .7f);
+        }
         if (att != null && att.drone == 2) amt *= 1.15f;
         if (t.drone == 3) amt *= .88f;
         if (!pierce && att != null && att.w != null && t.prot != null && t.prot.Contains(att.w.id)) amt *= .7f;
@@ -691,12 +860,29 @@ public partial class Game : MonoBehaviour
         }
         if (t.h == Data.JuggHull && !pierce) amt *= .5f;   // броня джагера
         if (att != null && att.fxRage > 0 && cont) amt *= 2f;
-        if (att != null && att != t) att.sup = Mathf.Min(1f, att.sup + amt / 9000f);
+        if (att != null && att != t) att.sup = Mathf.Min(1f, att.sup + amt / 5000f);
         if (t.over > 0 && !pierce) { float ab = Mathf.Min(t.over, amt); t.over -= ab; amt -= ab; if (amt <= 0) return ab; }
         t.hp -= amt;
         if (att != null && att != t)
         {
             if (att.aug == 2) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .12f);
+            else if (att.aug == 12) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .35f);
+            if (att.aug == 11 && !cont && t.hp > 0 && t.hp < t.maxhp * .25f && t.h != Data.JuggHull)
+            {
+                t.hp = 0; Fx.I.Burst(M.V3(t.pos, 1.4f), 16, new Color(1f, .15f, .15f), 12f, .6f, .4f);
+            }
+            if (att.aug == 10 && !cont)
+            {
+                int cn = 0;
+                foreach (var o in tanks)
+                {
+                    if (cn >= 2) break;
+                    if (o == t || !o.alive || !Enemy(att, o) || (o.pos - t.pos).magnitude > 14f) continue;
+                    cn++;
+                    Fx.I.Burst(M.V3(o.pos, 1.2f), 10, new Color(.5f, .8f, 1f), 9f, .4f, .3f);
+                    Hurt(o, amt * .5f, att, true);
+                }
+            }
             if (!cont)
             {
                 if (att.aug == 1 && Random.value < .1f) t.stun = Mathf.Max(t.stun, 1f);
@@ -714,6 +900,7 @@ public partial class Game : MonoBehaviour
 
     void Kill(Tank t, Tank att)
     {
+        if (t == player) System.Array.Clear(invCd, 0, 9);   // после смерти расходники откатываются сразу
         t.alive = false; t.deaths++; t.respT = 3f; t.killer = att; t.beamT = null; t.charge = 0; t.rc = 0; t.firing = false;
         DropFlags(t);
         bool by = att != null && att != t;
@@ -747,7 +934,7 @@ public partial class Game : MonoBehaviour
                 if (d > 14f) continue;
                 float k = 1f - Mathf.Clamp01(d / 14f);
                 Hurt(o, 1800f * (.25f + .75f * k), null);
-                if (o.alive && dv.magnitude > .01f) { o.pos += dv / dv.magnitude * 12f * k; Arena.ResolveWalls(ref o.pos, o.R); }
+                if (o.alive && dv.magnitude > .01f) { Shove(o, dv / dv.magnitude * 12f * k); }
             }
         }
         if (Random.value < .4f && pus.Count < 14)   // лут с убитого
@@ -788,7 +975,7 @@ public partial class Game : MonoBehaviour
     {
         b.skin = Random.Range(0, Data.SkinNames.Length);
         b.drone = Random.value < .5f ? Random.Range(1, Data.DroneNames.Length) : 0;
-        b.aug = Random.value < .5f ? Random.Range(1, Data.AugNames.Length) : 0;
+        b.aug = Random.value < .5f ? Random.Range(1, 7) : 0;
         b.prot = new HashSet<string>();
         for (int i = 0; i < 2; i++) b.prot.Add(Data.Weapons[Random.Range(0, Data.Weapons.Length)].id);
     }
@@ -957,13 +1144,13 @@ public partial class Game : MonoBehaviour
             {
                 Hurt(o, p.dmg * (1f - Mathf.Clamp01(d / R) * .7f), p.owner);
                 Vector2 kb = o.pos - p.p; float km = kb.magnitude;
-                if (km > .01f) { o.pos += kb / km * (p.power ? 13f : 6.5f) * Mathf.Min(1f, R / 5.75f) * (1f - Mathf.Clamp01(d / R)); Arena.ResolveWalls(ref o.pos, o.R); }
+                if (km > .01f) { Shove(o, kb / km * (p.power ? 13f : 6.5f) * Mathf.Min(1f, R / 5.75f) * (1f - Mathf.Clamp01(d / R))); }
             }
         }
     }
 
     // ================= оружие =================
-    Vector2 Muzzle(Tank t) { return t.pos + M.Dir(t.tur) * (t.w.bLen + .5f); }
+    Vector2 Muzzle(Tank t) { return t.pos + M.Dir(t.tur) * ((t.w.bLen + .5f) * t.h.scale); }
 
     void Shoot(Tank t)
     {
@@ -984,6 +1171,12 @@ public partial class Game : MonoBehaviour
             projs.Add(p);
             if (pw) { Fx.I.Burst(M.V3(p.p, 1.4f), 14, w.col, 12f, .3f, .35f); Fx.I.Flash(M.V3(p.p, 1.6f), Color.white, 4f, 18f, .12f); }
             if (i == 0) { Fx.I.Burst(M.V3(p.p, 1.4f), 4, w.col, 6f, .15f, .25f); Fx.I.Flash(M.V3(p.p, 1.6f), w.col, 2.4f, 13f, .07f); }
+        }
+        if (w.id == "hammer")
+        {
+            Vector2 dd = M.Dir(t.tur), rr = new Vector2(dd.y, -dd.x);
+            for (int k = 0; k < 2; k++)
+                Fx.I.Spawn(M.V3(t.pos + dd * .6f, 1.7f), new Vector3(rr.x * 4f, 4f, rr.y * 4f) + Random.insideUnitSphere, new Color(1f, .8f, .3f), .55f, .2f);
         }
         t.recoil = w.id == "thunder" && t.shots % 3 == 2 ? 2.2f : 1f;
         Sfx.Play(w.id, t.pos, w.id == "thunder" && t.shots % 3 == 2 ? 1f : .65f);
@@ -1007,7 +1200,18 @@ public partial class Game : MonoBehaviour
                 p.vis.localScale = Vector3.one * p.r * 2.2f;
                 if (Random.value < .6f) Fx.I.Spawn(mpos, Vector3.zero, p.col, .35f, .4f);
                 if (Mathf.Repeat(p.el, .4f) < dt) Fx.I.Ring3(M.V3(p.tgt), p.w.splash, .5f, p.col);
-                if (s >= 1f) { Explode(p); FreeBall(p.vis); projs.RemoveAt(i); }
+                if (s >= 1f)
+                {
+                    Explode(p);
+                    for (int cb = 0; cb < 5; cb++)   // кассетные бомбы
+                    {
+                        Vector2 cp = p.tgt + Random.insideUnitCircle * 6.5f;
+                        Arena.ResolveWalls(ref cp, .5f);
+                        strikes.Add(new Strike { pos = cp, t = .25f + cb * .14f, dmg = 90f, R = 3f, owner = p.owner });
+                        Fx.I.Ring3(M.V3(cp), 3f, .25f + cb * .14f, p.col);
+                    }
+                    FreeBall(p.vis); projs.RemoveAt(i);
+                }
                 continue;
             }
             if (p.weave)   // неуправляемый заряд: виляет змейкой
@@ -1125,7 +1329,7 @@ public partial class Game : MonoBehaviour
     void UpdWeapon(Tank t, float dt)
     {
         var w = t.w;
-        t.cd = Mathf.Max(0, t.cd - dt * (t.fxOD > 0 ? 2f : 1f) * (t.fxRage > 0 ? 2.5f : 1f) * (t.aug == 4 ? 1.25f : t.aug == 3 ? .87f : 1f));
+        t.cd = Mathf.Max(0, t.cd - dt * (t.fxOD > 0 ? 2f : 1f) * (t.fxRage > 0 ? 2.5f : 1f) * (t.aug == 4 ? 1.25f : t.aug == 3 ? .87f : t.aug == 8 ? 1.3f : 1f));
         t.recoil = Mathf.Max(0, t.recoil - dt * 6f);
         bool fire = t.inFire && t.alive;
         t.firing = false;
@@ -1133,7 +1337,12 @@ public partial class Game : MonoBehaviour
         switch (w.type)
         {
             case WType.Proj:
-                if (fire && t.cd <= 0)
+                if (w.id == "hammer" && t.inAlt && t.cd <= 0 && t.ammo >= 2)
+                {
+                    ShootSlug(t); t.ammo -= 2; t.cd = .75f; t.cdMax = .75f;
+                    if (t.ammo <= 0) { t.ammo = w.mag; t.cd = w.reload; t.cdMax = w.reload; Sfx.Play("pump", t.pos, .7f); }
+                }
+                else if (fire && t.cd <= 0)
                 {
                     Shoot(t); t.cd = w.cd; t.cdMax = w.cd;
                     if (w.mag > 0)   // Хаммер: магазин
@@ -1185,6 +1394,8 @@ public partial class Game : MonoBehaviour
                 if (fire) { t.firing = true; ConeTick(t, dt); }
                 break;
             case WType.Tesla:
+                t.altCd = Mathf.Max(0, t.altCd - dt);
+                if (t.inAlt && t.altCd <= 0) { LaunchOrb(t); t.altCd = 6f; }
                 if (fire) { t.firing = true; TeslaTick(t, dt); } else t.chainN = 0;
                 break;
             case WType.Melee:
@@ -1366,12 +1577,405 @@ public partial class Game : MonoBehaviour
         return lr;
     }
 
-    // Тесла: дуга по ближайшему и цепь на 3 ближайших
+    // ---------- Бомба и Эскорт: раунды атаки и защиты ----------
+    Vector2 SamplePath(float s, out Vector2 dir)
+    {
+        dir = Vector2.right;
+        if (cartPath == null || cartPath.Count < 2) return SitePos;
+        s = Mathf.Clamp(s, 0f, cartTotal);
+        for (int i = 1; i < cartPath.Count; i++)
+            if (s <= cartCum[i] || i == cartPath.Count - 1)
+            {
+                float seg = Mathf.Max(.001f, cartCum[i] - cartCum[i - 1]);
+                float k = Mathf.Clamp01((s - cartCum[i - 1]) / seg);
+                Vector2 dv = cartPath[i] - cartPath[i - 1];
+                if (dv.sqrMagnitude > .0001f) dir = dv.normalized;
+                return Vector2.Lerp(cartPath[i - 1], cartPath[i], k);
+            }
+        return cartPath[cartPath.Count - 1];
+    }
+    public Vector2 CartPos { get { Vector2 d; return SamplePath(cartS, out d); } }
+    public Vector2 CartAhead() { Vector2 d; return SamplePath(cartS + 25f, out d); }
+
+    void SetupADRound()
+    {
+        bombCarrier = null; bombPlanted = false; plantProg = defuseProg = 0; fuse = 30f; bombPos = AtkBase; roundEnding = false;
+        adT = S.mode == GameMode.PAYLOAD ? 240f : 150f;
+        cartS = 0;
+        if (S.mode == GameMode.PAYLOAD)
+        {
+            var pth = Arena.FindPath(AtkBase, SitePos);
+            cartPath = new List<Vector2>();
+            cartPath.Add(AtkBase);
+            if (pth != null) foreach (var pp in pth) cartPath.Add(pp);
+            cartPath.Add(SitePos);
+            cartCum = new List<float>(); float acc = 0; cartCum.Add(0);
+            for (int i = 1; i < cartPath.Count; i++) { acc += (cartPath[i] - cartPath[i - 1]).magnitude; cartCum.Add(acc); }
+            cartTotal = Mathf.Max(1f, acc);
+        }
+        Color ac = Data.TeamCol(atkTeam), dc = Data.TeamCol(1 - atkTeam);
+        if (siteDisc != null) { siteDisc.position = new Vector3(SitePos.x, .05f, SitePos.y); siteDisc.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(M.Shade(dc, .7f)); }
+        if (baseDisc != null) { baseDisc.position = new Vector3(AtkBase.x, .05f, AtkBase.y); baseDisc.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(M.Shade(ac, .5f)); }
+    }
+
+    void EndADRound(int winner, string msg)
+    {
+        if (roundEnding) return;
+        roundEnding = true; roundT = 4f;
+        score[winner]++;
+        Msg("Раунд " + round + ": " + msg, Data.TeamCol(winner));
+        Sfx.Play2D("flag", .9f);
+    }
+
+    void NewADRound()
+    {
+        round++; atkTeam = (round - 1) % 2;
+        foreach (var t in tanks) { Spawn(t); t.hp = t.maxhp; }
+        SetupADRound();
+        Msg("РАУНД " + round + ": " + (atkTeam == 0 ? "синие атакуют" : "красные атакуют"), Color.white);
+    }
+
+    void Detonate()
+    {
+        Vector2 c = SitePos;
+        Explosion(c, 14f, new Color(1f, .4f, .1f));
+        Fx.I.Ring3(M.V3(c), 16f, 1f, new Color(1f, .6f, .2f));
+        Fx.I.Burst(M.V3(c, 2f), 80, new Color(1f, .6f, .2f), 24f, 1f, .8f);
+        shake = Mathf.Max(shake, 10f);
+        foreach (var o in tanks)
+        {
+            if (!o.alive) continue;
+            float d = (o.pos - c).magnitude - o.R;
+            if (d > 16f) continue;
+            Hurt(o, 3200f * (1f - Mathf.Clamp01(d / 16f) * .5f), null);
+        }
+    }
+
+    void UpdAttackDefend(float dt)
+    {
+        if (roundEnding)
+        {
+            roundT -= dt;
+            if (roundT <= 0) { if (score[0] >= S.limit || score[1] >= S.limit) EndMatch(); else NewADRound(); }
+            UpdADVisuals();
+            return;
+        }
+        Vector2 site = SitePos;
+        if (S.mode == GameMode.BOMB)
+        {
+            if (bombPlanted)
+            {
+                fuse -= dt;
+                bool atk = false, def = false;
+                foreach (var t in tanks)
+                {
+                    if (!t.alive || t.team < 0 || (t.pos - site).magnitude > 4.5f + t.R) continue;
+                    if (t.team == atkTeam) atk = true; else def = true;
+                }
+                if (def && !atk) defuseProg += dt / 6f; else if (!def) defuseProg = Mathf.Max(0, defuseProg - dt * .5f);
+                if (defuseProg >= 1f) EndADRound(1 - atkTeam, "бомба обезврежена!");
+                else if (fuse <= 0) { Detonate(); EndADRound(atkTeam, "БОМБА ВЗОРВАЛАСЬ!"); }
+            }
+            else
+            {
+                if (bombCarrier != null && !bombCarrier.alive) { bombCarrier = null; Msg("Бомба потеряна!", Color.white); }
+                if (bombCarrier == null)
+                {
+                    foreach (var t in tanks)
+                        if (t.alive && t.team == atkTeam && (t.pos - bombPos).magnitude < t.R + 1.6f)
+                        { bombCarrier = t; Msg(t.name + " взял бомбу", Data.TeamCol(t.team)); Sfx.Play("pickup", t.pos, .7f); break; }
+                }
+                else
+                {
+                    bombPos = bombCarrier.pos;
+                    if ((bombPos - site).magnitude < 4.5f + bombCarrier.R) plantProg += dt / 5f; else plantProg = Mathf.Max(0, plantProg - dt * .7f);
+                    if (plantProg >= 1f)
+                    {
+                        bombPlanted = true; bombPos = site; bombCarrier = null; fuse = 30f; defuseProg = 0;
+                        Msg("БОМБА ЗАЛОЖЕНА! Взрыв через 30 с", Data.TeamCol(atkTeam));
+                        Sfx.Play2D("flag", .9f);
+                    }
+                }
+                adT -= dt;
+                if (adT <= 0) EndADRound(1 - atkTeam, "время вышло, защитники победили");
+            }
+        }
+        else
+        {
+            Vector2 cp = CartPos;
+            int na = 0, nd = 0;
+            foreach (var t in tanks)
+            {
+                if (!t.alive || t.team < 0 || (t.pos - cp).magnitude > 6.5f) continue;
+                if (t.team == atkTeam) na++; else nd++;
+            }
+            if (na > 0 && nd == 0) cartS = Mathf.Min(cartTotal, cartS + (1.6f + .4f * Mathf.Min(3, na)) * dt);
+            if (cartS >= cartTotal - .5f) EndADRound(atkTeam, "груз доставлен!");
+            adT -= dt;
+            if (adT <= 0) EndADRound(1 - atkTeam, "время вышло, защитники победили");
+        }
+        UpdADVisuals();
+    }
+
+    void UpdADVisuals()
+    {
+        if (bombGo != null)
+        {
+            Vector3 bp = bombCarrier != null ? M.V3(bombCarrier.pos, 3.4f) : M.V3(bombPos, .6f);
+            bombGo.position = bp;
+            float pulse = bombPlanted ? 1f + .25f * Mathf.Sin(time * (6f + (30f - fuse) * .4f)) : 1f;
+            bombGo.localScale = Vector3.one * .9f * pulse;
+        }
+        if (cartGo != null)
+        {
+            Vector2 d; Vector2 cp = SamplePath(cartS, out d);
+            cartGo.position = M.V3(cp, 0);
+            cartGo.rotation = Quaternion.Euler(0, Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg, 0);
+        }
+    }
+
+    // ---------- гранаты (клавиши 5-9) ----------
+    Vector2 NadeAim(Tank t)
+    {
+        float yaw = t == player ? camYaw : t.tur;
+        float d = t == player ? Mathf.Lerp(75f, 8f, Mathf.Clamp01((camPitch - 6f) / 54f)) : 30f;
+        Vector2 p = t.pos + M.Dir(yaw) * d;
+        p.x = Mathf.Clamp(p.x, 1.5f, Arena.W - 1.5f); p.y = Mathf.Clamp(p.y, 1.5f, Arena.H - 1.5f);
+        Arena.ResolveWalls(ref p, 1.2f);
+        return p;
+    }
+
+    float NadeRadius(int k) { return k == 0 ? 16f : k == 1 ? 14f : k == 2 ? 15f : k == 3 ? 12f : 18f; }
+
+    public void UseNade(int k)
+    {
+        var p = player;
+        if (p == null || !p.alive || ended || inv[k] <= 0) return;
+        if (invCd[k] > 0) { Pop(p.pos, "КД " + Mathf.CeilToInt(invCd[k]) + " с", Gray); return; }
+        inv[k]--; invCd[k] = ITEM_CD;
+        ThrowNade(p, k - 4, NadeAim(p));
+        Sfx.Play2D("use", .7f, 1.4f);
+    }
+
+    void ThrowNade(Tank t, int kind, Vector2 target)
+    {
+        Dbg("nade " + kind);
+        target.x = Mathf.Clamp(target.x, 1.5f, Arena.W - 1.5f); target.y = Mathf.Clamp(target.y, 1.5f, Arena.H - 1.5f);
+        Arena.ResolveWalls(ref target, 1.2f);
+        if (kind == 3)   // мина: ставится позади
+        {
+            var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            Destroy(g.GetComponent<Collider>());
+            g.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(Data.NadeCols[3]);
+            Vector2 mp = t.pos - M.Dir(t.hull) * (t.R + .8f);
+            g.transform.position = M.V3(mp, .12f); g.transform.localScale = new Vector3(1f, .1f, 1f);
+            mines.Add(new Mine { pos = mp, arm = 1.2f, life = 45f, owner = t, vis = g.transform });
+            Sfx.Play("pump", t.pos, .6f);
+            return;
+        }
+        var s = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Destroy(s.GetComponent<Collider>());
+        s.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(Data.NadeCols[kind]);
+        s.transform.localScale = Vector3.one * .55f;
+        float nd = (target - t.pos).magnitude;
+        nades.Add(new Nade { kind = kind, a = t.pos, b = target, dur = Mathf.Clamp(nd / 34f, .6f, 2f), peak = Mathf.Clamp(3f + nd * .12f, 4f, 11f), vis = s.transform, owner = t });
+        Sfx.Play("pump", t.pos, .6f);
+    }
+
+    void BotNade(Tank t)
+    {
+        if (!t.alive) return;
+        if (t.hp < t.maxhp * .5f && Random.value < .6f) { ThrowNade(t, 0, t.pos); return; }
+        Tank best = null; float bd = 34f;
+        foreach (var o in tanks)
+        {
+            if (!o.alive || !Enemy(t, o)) continue;
+            float d = (o.pos - t.pos).magnitude;
+            if (d < bd && d > 6f && Arena.LOS(t.pos, o.pos)) { bd = d; best = o; }
+        }
+        if (best == null) return;
+        int kind = bd > 14f ? (Random.value < .5f ? 2 : 1) : (Random.value < .5f ? 4 : 3);
+        ThrowNade(t, kind, best.pos + best.vel * .6f);
+    }
+
+    void LandNade(Nade n)
+    {
+        var o0 = n.owner; Vector2 b = n.b; Color c = Data.NadeCols[n.kind];
+        switch (n.kind)
+        {
+            case 0:
+                foreach (var o in tanks)
+                {
+                    if (!o.alive || (o != o0 && Enemy(o0, o)) || (o.pos - b).magnitude > 16f) continue;
+                    o.hp = Mathf.Min(o.maxhp, o.hp + Heal(o, .5f, 1000f));
+                    Fx.I.Burst(M.V3(o.pos, 1.5f), 14, c, 8f, .6f, .35f);
+                    if (o == player) Pop(o.pos, "+ЛЕЧЕНИЕ", c, true);
+                }
+                Fx.I.Ring3(M.V3(b), 16f, 1.1f, c); Fx.I.Ring3(M.V3(b), 9f, .7f, c);
+                Fx.I.Burst(M.V3(b, 1f), 40, c, 14f, 1f, .5f);
+                Sfx.Play("pickup", b, .8f);
+                break;
+            case 1:
+                Explosion(b, 11f, c); Fx.I.Ring3(M.V3(b), 14f, .7f, c); Fx.I.Burst(M.V3(b, 1.2f), 50, c, 22f, 1f, .6f);
+                shake = Mathf.Max(shake, Mathf.Clamp01(1f - (player != null ? (player.pos - b).magnitude : 99f) / 45f) * 9f);
+                foreach (var o in tanks)
+                {
+                    if (!o.alive || !Enemy(o0, o)) continue;
+                    Vector2 dv = o.pos - b; float d = dv.magnitude - o.R;
+                    if (d > 14f) continue;
+                    float k = 1f - Mathf.Clamp01(d / 14f);
+                    Hurt(o, 650f * (.45f + .55f * k), o0);
+                    o.stun = Mathf.Max(o.stun, .6f * k);
+                    if (dv.magnitude > .01f) Shove(o, dv / dv.magnitude * 12f * k);
+                }
+                break;
+            case 2:
+                Fx.I.Ring3(M.V3(b), 15f, 1.2f, c);
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector2 sp = b + Random.insideUnitCircle * 15f;
+                    Arena.ResolveWalls(ref sp, .5f);
+                    strikes.Add(new Strike { pos = sp, t = .6f + i * .4f, dmg = 300f, R = 7.5f, owner = o0 });
+                    Fx.I.Ring3(M.V3(sp), 7.5f, .6f + i * .4f, c);
+                }
+                Sfx.Play("scorpion", b, .7f);
+                break;
+            case 4:
+                foreach (var o in tanks)
+                {
+                    if (!o.alive || !Enemy(o0, o) || (o.pos - b).magnitude > 18f) continue;
+                    o.freeze = 2f; o.fxSlow = 6f; Hurt(o, 150f, o0);
+                    Fx.I.Burst(M.V3(o.pos, 1.5f), 14, c, 8f, .6f, .35f);
+                }
+                Fx.I.Ring3(M.V3(b), 18f, 1.1f, c); Fx.I.Ring3(M.V3(b), 10f, .7f, c);
+                Fx.I.Burst(M.V3(b, 1f), 60, c, 18f, 1.1f, .6f);
+                Sfx.Play("use", b, .9f);
+                break;
+        }
+    }
+
+    void UpdNades(float dt)
+    {
+        for (int i = nades.Count - 1; i >= 0; i--)
+        {
+            var n = nades[i]; n.t += dt;
+            float s = Mathf.Clamp01(n.t / n.dur);
+            Vector2 p = Vector2.Lerp(n.a, n.b, s);
+            if (n.vis != null) n.vis.position = new Vector3(p.x, 1.5f + n.peak * 4f * s * (1f - s), p.y);
+            if (s >= 1f) { LandNade(n); if (n.vis != null) Destroy(n.vis.gameObject); nades.RemoveAt(i); }
+        }
+        for (int i = strikes.Count - 1; i >= 0; i--)
+        {
+            var st = strikes[i]; st.t -= dt;
+            if (st.t > 0) continue;
+            Explosion(st.pos, st.R * 1.1f, Data.NadeCols[2]); shake = Mathf.Max(shake, Mathf.Clamp01(1f - (player != null ? (player.pos - st.pos).magnitude : 99f) / 35f) * 5f);
+            foreach (var o in tanks)
+            {
+                if (!o.alive || !Enemy(st.owner, o)) continue;
+                Vector2 dv = o.pos - st.pos; float d = dv.magnitude - o.R;
+                if (d > st.R) continue;
+                float k = 1f - Mathf.Clamp01(d / st.R);
+                Hurt(o, st.dmg * (.4f + .6f * k), st.owner);
+                o.stun = Mathf.Max(o.stun, .4f * k);
+                if (dv.magnitude > .01f) Shove(o, dv / dv.magnitude * 5f * k);
+            }
+            strikes.RemoveAt(i);
+        }
+        for (int i = mines.Count - 1; i >= 0; i--)
+        {
+            var m = mines[i]; m.arm -= dt; m.life -= dt;
+            if (m.vis != null) m.vis.localScale = new Vector3(1f, .1f, 1f) * (m.arm > 0 || ((int)(time * 4f) & 1) == 0 ? 1f : .6f);
+            bool boom = false;
+            if (m.arm <= 0)
+                foreach (var o in tanks)
+                    if (o.alive && Enemy(m.owner, o) && (o.pos - m.pos).magnitude < o.R + 4.5f) { boom = true; break; }
+            if (!boom && m.life > 0) continue;
+            if (boom)
+            {
+                Explosion(m.pos, 11f, Data.NadeCols[3]); Fx.I.Ring3(M.V3(m.pos), 12f, .7f, Data.NadeCols[3]); Fx.I.Burst(M.V3(m.pos, 1.2f), 50, Data.NadeCols[3], 22f, 1f, .6f);
+                shake = Mathf.Max(shake, Mathf.Clamp01(1f - (player != null ? (player.pos - m.pos).magnitude : 99f) / 45f) * 10f);
+                foreach (var o in tanks)
+                {
+                    if (!o.alive || !Enemy(m.owner, o)) continue;
+                    Vector2 dv = o.pos - m.pos; float d = dv.magnitude - o.R;
+                    if (d > 12f) continue;
+                    float k = 1f - Mathf.Clamp01(d / 12f);
+                    Hurt(o, 900f * (.45f + .55f * k), m.owner);
+                    o.stun = Mathf.Max(o.stun, .8f * k);
+                    if (dv.magnitude > .01f) Shove(o, dv / dv.magnitude * 10f * k);
+                }
+            }
+            if (m.vis != null) Destroy(m.vis.gameObject);
+            mines.RemoveAt(i);
+        }
+    }
+
+    // ---------- Тесла: шаровая молния ----------
+    void LaunchOrb(Tank t)
+    {
+        var w = t.w;
+        var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Destroy(g.GetComponent<Collider>());
+        g.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(Color.Lerp(w.col, Color.white, .4f));
+        g.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        g.transform.localScale = Vector3.one * 1.1f;
+        Vector2 m = Muzzle(t);
+        orbs.Add(new Orb { p = m, v = M.Dir(t.tur) * 12f, life = 7f, owner = t, vis = g.transform });
+        Fx.I.Burst(M.V3(m, 1.5f), 14, w.col, 10f, .4f, .35f);
+        Fx.I.Flash(M.V3(m, 1.6f), w.col, 4f, 16f, .15f);
+        Sfx.Play("gauss", t.pos, .7f);
+        t.recoil = 1.8f;
+    }
+
+    void UpdOrbs(float dt)
+    {
+        for (int i = orbs.Count - 1; i >= 0; i--)
+        {
+            var o = orbs[i]; o.life -= dt; o.age += dt;
+            Vector2 np = o.p + o.v * dt;
+            bool boom = o.life <= 0 || InWall(np, .5f);
+            if (!boom) o.p = np;
+            Vector3 pos = M.V3(o.p, 1.6f + Mathf.Sin(o.age * 6f) * .15f);
+            if (o.vis != null) { o.vis.position = pos; o.vis.localScale = Vector3.one * (1f + Random.value * .35f); }
+            Color col = o.owner != null ? o.owner.w.col : Color.cyan;
+            if (Random.value < .8f) Fx.I.Spawn(pos + Random.insideUnitSphere * .5f, Random.onUnitSphere * 5f, col, .25f, .25f);
+            if (!boom && o.owner != null)
+                foreach (var t in tanks)
+                    if (t.alive && Enemy(o.owner, t) && (t.pos - o.p).magnitude < t.R + 1.1f) { boom = true; break; }
+            if (!boom) continue;
+            Explosion(o.p, 5f, col);
+            foreach (var t in tanks)
+            {
+                if (!t.alive || o.owner == null || !Enemy(o.owner, t)) continue;
+                float d = (t.pos - o.p).magnitude - t.R;
+                if (d < 5f) Hurt(t, 300f * (1f - Mathf.Clamp01(d / 5f) * .55f), o.owner);
+            }
+            if (o.vis != null) Destroy(o.vis.gameObject);
+            orbs.RemoveAt(i);
+        }
+    }
+
+    // Хаммер: усиленная пуля
+    void ShootSlug(Tank t)
+    {
+        var w = t.w;
+        Vector2 d = M.Dir(t.tur);
+        var p = new Proj { p = t.pos + d * ((w.bLen + .5f) * t.h.scale), v = d * 115f, life = .55f, dmg = 170f, r = .3f, owner = t, w = w, col = Color.white };
+        p.vis = GetBall(Mats.Unlit(p.col), M.V3(p.p, 1.4f), p.col, p.r);
+        projs.Add(p);
+        Fx.I.Burst(M.V3(p.p, 1.4f), 12, w.col, 10f, .3f, .3f);
+        Fx.I.Flash(M.V3(p.p, 1.6f), Color.white, 3.5f, 14f, .1f);
+        t.recoil = 2.4f;
+        Sfx.Play(w.id, t.pos, .95f);
+    }
+
+    // Тесла (канон): цепная молния. Первое звено — ближайший враг в конусе или своя шаровая молния,
+    // дальше цепь идёт через ближайшие танки (враги, союзники как проводники) и шары. Урон делится между врагами в цепи.
     void TeslaTick(Tank t, float dt)
     {
         var w = t.w;
         t.chainN = 0;
-        Tank first = null; float bs = 1e9f;
+        Tank first = null; Orb fo = null; float bs = 1e9f;
         float arc = w.arc * Mathf.Deg2Rad;
         foreach (var o in tanks)
         {
@@ -1381,28 +1985,54 @@ public partial class Game : MonoBehaviour
             float ang = Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, o.pos)));
             if (ang > arc + Mathf.Atan2(o.R, d) || !Arena.LOS(t.pos, o.pos)) continue;
             float sc = d + ang * 12f;
-            if (sc < bs) { bs = sc; first = o; }
+            if (sc < bs) { bs = sc; first = o; fo = null; }
         }
-        if (first == null) return;
-        Hurt(first, w.dps * dt, t, true);
-        t.chain[0] = first; t.chainN = 1;
-        Tank prev = first; float mult = .7f;
-        for (int k = 0; k < 3; k++)
+        foreach (var ob in orbs)
         {
-            Tank nx = null; float nb = 8f;
+            if (ob.owner != t) continue;
+            float d = (ob.p - t.pos).magnitude;
+            if (d > w.range + 1f) continue;
+            float ang = Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, ob.p)));
+            if (ang > arc + .1f || !Arena.LOS(t.pos, ob.p)) continue;
+            float sc = d + ang * 12f;
+            if (sc < bs) { bs = sc; fo = ob; first = null; }
+        }
+        if (first == null && fo == null) return;
+        var hit = new List<Tank>(); var usedT = new HashSet<Tank>(); var usedO = new HashSet<Orb>();
+        Vector2 cur;
+        if (first != null) { hit.Add(first); usedT.Add(first); cur = first.pos; }
+        else { usedO.Add(fo); cur = fo.p; }
+        t.chainPts[0] = cur; t.chainN = 1;
+        for (int k = 0; k < 6 && t.chainN < 8; k++)
+        {
+            Tank bt = null; Orb bo = null; float nb = 1e9f;
             foreach (var o in tanks)
             {
-                if (!o.alive || !Enemy(t, o) || o == t) continue;
-                bool used = false; for (int q = 0; q < t.chainN; q++) if (t.chain[q] == o) used = true;
-                if (used) continue;
-                float d = (o.pos - prev.pos).magnitude;
-                if (d < nb && Arena.LOS(prev.pos, o.pos)) { nb = d; nx = o; }
+                if (o == t || !o.alive || usedT.Contains(o)) continue;
+                bool foe = Enemy(t, o), ally = t.team >= 0 && o.team == t.team;
+                if (!foe && !ally) continue;
+                float d = (o.pos - cur).magnitude - o.R * .5f, lim = foe ? 9f : 7f;
+                if (d < lim && d < nb && Arena.LOS(cur, o.pos)) { nb = d; bt = o; bo = null; }
             }
-            if (nx == null) break;
-            Hurt(nx, w.dps * mult * dt, t, true);
-            t.chain[t.chainN++] = nx; prev = nx; mult *= .7f;
+            foreach (var ob in orbs)
+            {
+                if (ob.owner != t || usedO.Contains(ob)) continue;
+                float d = (ob.p - cur).magnitude;
+                if (d < 10f && d < nb && Arena.LOS(cur, ob.p)) { nb = d; bo = ob; bt = null; }
+            }
+            if (bt == null && bo == null) break;
+            if (bt != null) { usedT.Add(bt); cur = bt.pos; if (Enemy(t, bt)) hit.Add(bt); }
+            else { usedO.Add(bo); cur = bo.p; }
+            t.chainPts[t.chainN++] = cur;
         }
-        if (Random.value < .5f) Fx.I.Spawn(M.V3(first.pos, 1.5f) + Random.insideUnitSphere * .8f, Random.onUnitSphere * 6f, w.col, .25f, .3f);
+        int n = hit.Count;
+        if (n == 0) return;
+        float per = w.dps * dt * (1f + .3f * (n - 1)) / n;
+        foreach (var h in hit)
+        {
+            Hurt(h, per, t, true);
+            if (Random.value < .35f) Fx.I.Spawn(M.V3(h.pos, 1.5f) + Random.insideUnitSphere * .8f, Random.onUnitSphere * 6f, w.col, .25f, .3f);
+        }
     }
 
     // Кувалда: удар по дуге
@@ -1416,7 +2046,7 @@ public partial class Game : MonoBehaviour
             if (d > w.range) continue;
             if (Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, o.pos))) > 1.25f) continue;
             Hurt(o, w.dmg, t);
-            if (dv.magnitude > .01f) { o.pos += dv / dv.magnitude * 7f; Arena.ResolveWalls(ref o.pos, o.R); }
+            if (dv.magnitude > .01f) { Shove(o, dv / dv.magnitude * 7f); }
             o.stun = Mathf.Max(o.stun, .5f);
             Fx.I.Burst(M.V3(o.pos, 1.4f), 14, w.col, 11f, .4f, .4f);
             any = true;
@@ -1494,7 +2124,9 @@ public partial class Game : MonoBehaviour
     }
 
     // ================= дроп и расходники =================
-    public int[] inv = new int[4];
+    public int[] inv = new int[9];
+    public float[] invCd = new float[9];
+    const float ITEM_CD = 15f;
     const int INV_MAX = 99;
     static readonly PUT[] Bag = { PUT.Repair, PUT.Repair, PUT.Repair, PUT.DD, PUT.DD, PUT.Armor, PUT.Armor, PUT.Speed, PUT.Speed };
 
@@ -1583,7 +2215,7 @@ public partial class Game : MonoBehaviour
                 inv[(int)p.type]++;
                 Pop(t.pos, "+ " + Data.PUName[(int)p.type] + "  [" + ((int)p.type + 1) + "]", c, true);
             }
-            else if (p.type == PUT.Repair) { if (t.hp >= t.maxhp) continue; t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .5f); }
+            else if (p.type == PUT.Repair) { if (t.hp >= t.maxhp) continue; t.hp = Mathf.Min(t.maxhp, t.hp + Heal(t, .25f, 500f)); }
             else if (p.type == PUT.DD) t.fxDD = Data.PUTime[1];
             else if (p.type == PUT.Armor) t.fxArmor = Data.PUTime[2];
             else t.fxSpeed = Data.PUTime[3];
@@ -1640,7 +2272,7 @@ public partial class Game : MonoBehaviour
                 if (d > 13f) continue;
                 Hurt(o, 900f * (1f - Mathf.Clamp01(d / 13f) * .6f), bm.owner);
                 Vector2 kb = o.pos - bm.pos; float km = kb.magnitude;
-                if (km > .01f) { o.pos += kb / km * 8f * (1f - Mathf.Clamp01(d / 13f)); Arena.ResolveWalls(ref o.pos, o.R); }
+                if (km > .01f) { Shove(o, kb / km * 8f * (1f - Mathf.Clamp01(d / 13f))); }
             }
             Explosion(bm.pos, 9f, new Color(1f, .35f, .1f));
             if (bm.vis != null) Destroy(bm.vis.gameObject);
@@ -1657,21 +2289,21 @@ public partial class Game : MonoBehaviour
         switch (t.h.id)
         {
             case "hornet":
-                { int ri = t.team >= 0 ? t.team : (t == player ? 2 : -1); if (ri >= 0) reveal[ri] = 8f; }
-                t.fxPierce = 8f;
+                { int ri = t.team >= 0 ? t.team : (t == player ? 2 : -1); if (ri >= 0) reveal[ri] = 14f; }
+                t.fxPierce = 14f;
                 break;
             case "hunter":
                 foreach (var o in tanks)
                 {
                     if (!o.alive || !Enemy(t, o) || (o.pos - t.pos).magnitude > 18f) continue;
-                    o.stun = 2f; o.supLock = 5f; o.fxDD = o.fxArmor = o.fxSpeed = 0; DropFlags(o);
+                    o.stun = 3f; o.supLock = 8f; o.fxDD = o.fxArmor = o.fxSpeed = 0; DropFlags(o);
                     Fx.I.Burst(M.V3(o.pos, 1.5f), 12, c, 9f, .5f, .35f);
                 }
                 for (int i = bombs.Count - 1; i >= 0; i--)
                     if (bombs[i].owner != null && Enemy(t, bombs[i].owner) && (bombs[i].pos - t.pos).magnitude < 18f) { if (bombs[i].vis != null) Destroy(bombs[i].vis.gameObject); bombs.RemoveAt(i); }
                 Fx.I.Ring3(M.V3(t.pos), 18f, .7f, c); shake = Mathf.Max(shake, 4f);
                 break;
-            case "viking": t.fxRage = 8f; break;
+            case "viking": t.fxRage = 14f; break;
             case "wasp":
                 {
                     var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -1683,7 +2315,7 @@ public partial class Game : MonoBehaviour
                 break;
             case "dictator":
                 t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .5f);
-                t.fxDD = Data.PUTime[1]; t.fxArmor = Data.PUTime[2]; t.fxSpeed = Data.PUTime[3];
+                t.fxDD = Data.PUTime[1] * 1.6f; t.fxArmor = Data.PUTime[2] * 1.6f; t.fxSpeed = Data.PUTime[3] * 1.6f;
                 foreach (var o in tanks)
                 {
                     if (!o.alive || o == t) continue;
@@ -1695,9 +2327,9 @@ public partial class Game : MonoBehaviour
                 break;
             case "titan":
                 if (t.h == Data.JuggHull) { t.hp = t.maxhp; Fx.I.Ring3(M.V3(t.pos), 10f, .9f, c); break; }   // джагер: полная хилка
-                t.domeT = 8f; Fx.I.Ring3(M.V3(t.pos), 12f, .9f, c); break;
+                t.domeT = 14f; Fx.I.Ring3(M.V3(t.pos), 12f, .9f, c); break;
             default:   // мамонт: иммунитет к эффектам
-                t.fxImm = 8f; t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0;
+                t.fxImm = 14f; t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0;
                 Fx.I.Ring3(M.V3(t.pos), 6f, .7f, c);
                 break;
         }
@@ -1714,11 +2346,12 @@ public partial class Game : MonoBehaviour
         var p = player;
         if (p == null || !p.alive || ended || inv[k] <= 0) return;
         if (p.supLock > 0) { Pop(p.pos, "ЭМИ! расходники заблокированы", Gray); return; }
+        if (invCd[k] > 0) { Pop(p.pos, "КД " + Mathf.CeilToInt(invCd[k]) + " с", Gray); return; }
         Color c = Data.PUCol[k];
         if (k == 0)
         {
             if (p.hp >= p.maxhp) { Pop(p.pos, "HP полное", Gray); return; }
-            float add = p.maxhp * .5f;
+            float add = p.h == Data.JuggHull ? Heal(p, .25f, 500f) : p.maxhp - p.hp;   // расходник — полная хилка (джагеру слабо)
             p.hp = Mathf.Min(p.maxhp, p.hp + add);
             Pop(p.pos, "+" + Mathf.RoundToInt(add), c, true);
         }
@@ -1729,7 +2362,7 @@ public partial class Game : MonoBehaviour
             else p.fxSpeed = Data.PUTime[3];
             Pop(p.pos, Data.PUName[k], c, true);
         }
-        inv[k]--;
+        inv[k]--; invCd[k] = ITEM_CD;
         Fx.I.Ring3(M.V3(p.pos), 5f, .5f, c);
         Fx.I.Burst(M.V3(p.pos, 1.5f), 16, c, 10f, .6f, .4f);
         Sfx.Play2D("use", .75f, k == 0 ? 1f : k == 1 ? .85f : k == 2 ? .7f : 1.25f);
@@ -1789,6 +2422,8 @@ public partial class Game : MonoBehaviour
                 }
             }
         }
+        if ((S.mode == GameMode.BOMB || S.mode == GameMode.PAYLOAD) && !ended) UpdAttackDefend(dt);
+        if (S.mode == GameMode.FOOTBALL && !ended) UpdFootball(dt);
         if (S.mode == GameMode.KOTH && cps.Count > 0)
         {
             hillT -= dt;
@@ -1916,8 +2551,7 @@ public partial class Game : MonoBehaviour
                 pts.Add(M.V3(pv, 1.4f));
                 for (int ci = 0; ci < t.chainN; ci++)
                 {
-                    if (t.chain[ci] == null) break;
-                    Vector2 e = t.chain[ci].pos, dd = e - pv; float ll = Mathf.Max(.01f, dd.magnitude);
+                    Vector2 e = t.chainPts[ci], dd = e - pv; float ll = Mathf.Max(.01f, dd.magnitude);
                     Vector2 nn = new Vector2(-dd.y, dd.x) / ll;
                     int sg = 7;
                     for (int j = 1; j <= sg; j++)
@@ -1949,6 +2583,7 @@ public partial class Game : MonoBehaviour
 
     void LateUpdate()
     {
+        if (selfTest) return;
         if (state == GState.Lobby)
         {
             Vector3 hp = hangar.position;

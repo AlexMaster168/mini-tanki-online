@@ -27,12 +27,12 @@ public class Tank
 
     public float cd, charge, rc, spin, recoil, tickT;
     public int alt;
-    public int shots, lvl, skin, drone, aug;
+    public int shots, lvl, skin, drone, aug, augCnt;
     public System.Collections.Generic.HashSet<string> prot;
     public Transform droneTr; public float droneT;
     float pSpd, pHull, pitch, roll, spinAng;
-    public float ultCd, ultLock; public bool inAlt;
-    public Tank[] chain = new Tank[4]; public int chainN;
+    public float ultCd, ultLock, nadeT, altCd; public bool inAlt;
+    public Vector2[] chainPts = new Vector2[8]; public int chainN;
     public float sup, over, fxOD, fxRage, stun, fxImm, fxPierce, domeT, supLock;
     public float fxDD, fxArmor, fxSpeed, fxSlow, fxBurn, fxInv;
     public Tank burnOwner, lastAtk, killer, beamT;
@@ -57,7 +57,7 @@ public class Tank
     public ModelParts m;
     public LineRenderer lr;
     public Transform ring;
-    public float R { get { return h.r; } }
+    public float R { get { return h.r * Mathf.Lerp(1f, h.scale, .6f); } }
 
     public Tank(string name, WeaponDef w, HullDef h, bool isPlayer, Color col, int team)
     {
@@ -76,7 +76,7 @@ public class Tank
         lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         lr.enabled = false;
         lr.sharedMaterial = Mats.Unlit(w.col);
-        ring = Mats.Prim(PrimitiveType.Cylinder, m.root.parent, Vector3.zero, new Vector3(h.r * 3.1f, .02f, h.r * 3.1f), Mats.Unlit(Color.white), false);
+        ring = Mats.Prim(PrimitiveType.Cylinder, m.root.parent, Vector3.zero, new Vector3(R * 3.1f, .02f, R * 3.1f), Mats.Unlit(Color.white), false);
         ring.gameObject.SetActive(false);
         if (drone > 0)
         {
@@ -236,7 +236,7 @@ public class Tank
                 break;
             case "ricochet":
                 for (int i = 0; i < 3; i++)
-                    P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * (.3f + i * .25f)), new Vector3(bw * 2f, .05f, bw * 2f), glow, new Vector3(90, 0, 0), false);
+                    P(PrimitiveType.Cylinder, gun, new Vector3(0, 0, z0 + bl * (.3f + i * .25f)), new Vector3(bw * 4.4f, .05f, bw * 4.4f), glow, new Vector3(90, 0, 0), false);
                 break;
             case "rail":
                 for (int i = 0; i < 3; i++)
@@ -251,6 +251,7 @@ public class Tank
             case "hammer":
                 Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl * .32f), new Vector3(bw * 1.9f, bw * 1.9f, bl * .5f), steel);
                 Mats.Prim(PrimitiveType.Cube, tur, new Vector3(-.5f, d * .28f, -.3f), new Vector3(.34f, .3f, .5f), gm);
+                P(PrimitiveType.Cylinder, tur, new Vector3(.45f, d * .3f, -.3f), new Vector3(.5f, .22f, .5f), gm, new Vector3(0, 0, 90));
                 break;
             case "tsunami":
                 Mats.Prim(PrimitiveType.Cube, gun, new Vector3(-bw * 2.6f, 0, z0 + bl * .5f), new Vector3(.07f, bw * 1.6f, bl * .6f), glow, false);
@@ -369,6 +370,7 @@ public class Tank
         m.dd = MakeAura(m.root, new Color(1f, .42f, .16f), h.r + .9f, .6f, 6, .4f);
         m.spd = MakeAura(m.root, new Color(1f, .82f, .23f), h.r + .3f, 2.4f, 4, .3f);
         m.inv = MakeAura(m.root, new Color(.5f, .95f, 1f), h.r + 1.3f, 1.6f, 10, .28f);
+        m.root.localScale = Vector3.one * h.scale;
         return m;
     }
 
@@ -396,7 +398,7 @@ public class Tank
         m.hullT.localPosition = new Vector3(0, bob, 0);
         m.hullT.rotation = yawH * tilt;
         m.turT.rotation = yawH * tilt * Quaternion.Euler(0, M.AngDiff(hull, tur) * Mathf.Rad2Deg, 0) * Quaternion.Euler(-recoil * 1.4f, 0, 0);
-        m.turT.position = m.root.position + yawH * tilt * new Vector3(0, 1.4f, 0) + new Vector3(0, bob, 0);
+        m.turT.position = m.root.position + yawH * tilt * new Vector3(0, 1.4f * h.scale, 0) + new Vector3(0, bob, 0);
         m.gun.localPosition = new Vector3(0, 0, -recoil * .45f);
         if (w.type == WType.Vulcan) { spinAng += spin * dt * 900f; m.gun.localRotation = Quaternion.Euler(0, 0, spinAng); }
 

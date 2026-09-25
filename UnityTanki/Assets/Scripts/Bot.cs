@@ -175,6 +175,7 @@ public class Bot
             else if (w.type == WType.Mortar) b.inFire = d < w.range && d > 12f && diff < .25f;
             else if (w.type == WType.Missile) b.inFire = vis && d < rng && b.lockT == tg && b.lockTime >= w.lockTime;
             else b.inFire = vis && d < rng && aligned;
+            if (w.type == WType.Tesla) b.inAlt = vis && d > 9f && d < 34f;
             if (!vis && b.charge > 0) b.inFire = false;
         }
         else if (hasMv) b.inAim = mv;
@@ -271,6 +272,33 @@ public class Bot
                 o.p = en.pos; return true;
             }
             o.p = own.home; o.hold = true; o.hr = 8.5f; return true;                  // защитник
+        }
+        if (mode == GameMode.FOOTBALL)
+        {
+            Vector2 eg = G.EnemyGoal(my), og = G.OwnGoal(my);
+            if (G.ballCarrier == b) { o.p = eg; return true; }
+            if (G.ballCarrier != null && G.ballCarrier.team == my) { o.p = G.ballCarrier.pos + (eg - G.ballCarrier.pos).normalized * 14f; o.hold = true; o.hr = 6f; return true; }
+            if (G.ballCarrier != null) { o.p = G.ballCarrier.pos; return true; }
+            if (role == "def" && (G.ballPos - og).magnitude > 45f) { o.p = og + new Vector2(my == 0 ? 12f : -12f, 0); o.hold = true; o.hr = 8f; return true; }
+            o.p = G.ballPos; return true;
+        }
+        if (mode == GameMode.BOMB)
+        {
+            Vector2 site = G.SitePos;
+            if (my == G.atkTeam)
+            {
+                if (G.bombPlanted) { o.p = site; o.hold = true; o.hr = 6f; return true; }
+                if (G.bombCarrier == b) { o.p = site; o.hold = true; o.hr = 2.5f; return true; }
+                if (G.bombCarrier != null) { o.p = G.bombCarrier.pos; o.hold = true; o.hr = 6f; return true; }
+                o.p = G.bombPos; return true;
+            }
+            if (G.bombPlanted) { o.p = site; o.hold = true; o.hr = 2.5f; return true; }
+            o.p = site; o.hold = true; o.hr = role == "atk" ? 14f : 7f; return true;
+        }
+        if (mode == GameMode.PAYLOAD)
+        {
+            if (my == G.atkTeam) { o.p = G.CartPos; o.hold = true; o.hr = 3.5f; return true; }
+            o.p = G.CartAhead(); o.hold = true; o.hr = 7f; return true;
         }
         // контроль точек
         var free = new List<CPoint>();

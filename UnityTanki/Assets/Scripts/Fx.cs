@@ -87,6 +87,25 @@ public static class Mats
         return trail;
     }
 
+    // куб с UV, пропорциональными размеру: текстура ложится плиткой, а не растягивается
+    public static Transform Box(Transform parent, Vector3 lp, Vector3 ls, Material m, float tile = 4f, bool shadow = true)
+    {
+        var tr = Prim(PrimitiveType.Cube, parent, lp, ls, m, shadow);
+        var mf = tr.GetComponent<MeshFilter>();
+        var mesh = Object.Instantiate(mf.sharedMesh);
+        var uv = mesh.uv; var nm = mesh.normals;
+        Vector2 off = new Vector2((lp.x * 0.137f) % 1f, (lp.z * 0.211f) % 1f);
+        for (int i = 0; i < uv.Length; i++)
+        {
+            float ax = Mathf.Abs(nm[i].x), ay = Mathf.Abs(nm[i].y);
+            Vector2 sz = ax > .5f ? new Vector2(ls.z, ls.y) : ay > .5f ? new Vector2(ls.x, ls.z) : new Vector2(ls.x, ls.y);
+            uv[i] = new Vector2(uv[i].x * sz.x / tile, uv[i].y * sz.y / tile) + off;
+        }
+        mesh.uv = uv;
+        mf.sharedMesh = mesh;
+        return tr;
+    }
+
     public static Transform Prim(PrimitiveType t, Transform parent, Vector3 lp, Vector3 ls, Material m, bool shadow = true)
     {
         var g = GameObject.CreatePrimitive(t);
@@ -103,34 +122,118 @@ public static class Mats
     }
 }
 
-// Процедурные текстуры
+// Процедурные текстуры (все бесшовные)
 public static class Tex
 {
+    static float Hash(int x, int y, int seed)
+    {
+        unchecked
+        {
+            int h = x * 374761393 + y * 668265263 + seed * 1442695041;
+            h = (h ^ (h >> 13)) * 1274126177; h ^= h >> 16;
+            return (h & 0xffff) / 65535f;
+        }
+    }
+    // бесшовный value-noise с периодом per
+    static float VN(float x, float y, int per, int seed)
+    {
+        int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+        float fx = x - x0, fy = y - y0;
+        fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+        int xa = ((x0 % per) + per) % per, xb = (xa + 1) % per, ya = ((y0 % per) + per) % per, yb = (ya + 1) % per;
+        float v00 = Hash(xa, ya, seed), v10 = Hash(xb, ya, seed), v01 = Hash(xa, yb, seed), v11 = Hash(xb, yb, seed);
+        return Mathf.Lerp(Mathf.Lerp(v00, v10, fx), Mathf.Lerp(v01, v11, fx), fy);
+    }
+    static float FBM(int x, int y, int n, int basePer, int oct, int seed)
+    {
+        float v = 0, amp = .5f, tot = 0; int per = basePer;
+        for (int o = 0; o < oct; o++)
+        {
+            v += VN((float)x / n * per, (float)y / n * per, per, seed + o) * amp; tot += amp; amp *= .5f; per *= 2;
+        }
+        return v / tot;
+    }
+    static Texture2D Make(Color[] px, int n, int aniso = 8)
+    {
+        var t = new Texture2D(n, n, TextureFormat.RGBA32, true);
+        t.SetPixels(px);
+        t.wrapMode = TextureWrapMode.Repeat; t.filterMode = FilterMode.Trilinear; t.anisoLevel = aniso;
+        t.Apply();
+        return t;
+    }
+
     public static Texture2D Floor()
     {
-        int n = 256;
-        var t = new Texture2D(n, n, TextureFormat.RGBA32, true);
-        var px = new Color[n * n];
+        int n = 256; var px = new Color[n * n];
         for (int y = 0; y < n; y++)
             for (int x = 0; x < n; x++)
             {
-                float nz = Mathf.PerlinNoise(x * .05f, y * .05f) * .06f + Mathf.PerlinNoise(x * .4f, y * .4f) * .025f;
-                float v = .17f + nz;
-                int px2 = x % 128, py2 = y % 128;
-                bool seam = px2 < 2 || py2 < 2;
-                bool seam2 = x % 32 == 0 || y % 32 == 0;
-                if (seam) v = .07f;
-                else if (seam2) v = v * .8f;
+                float nz = FBM(x, y, n, 4, 4, 1);
+                float v = .15f + nz * .09f + (Hash(x, y, 9) - .5f) * .012f;
+                int qx = x % 128, qy = y % 128;
                 bool panel = ((x / 128) + (y / 128)) % 2 == 0;
-                if (panel) v += .025f;
+                if (panel) v += .02f;
+                // швы плит + фаска
+                int ed = Mathf.Min(Mathf.Min(qx, 127 - qx), Mathf.Min(qy, 127 - qy));
+                if (ed < 2) v = .05f; else if (ed < 4) v += .045f;
+                // мелкая рифлёная сетка внутри плиты
+                if (qx % 32 == 0 || qy % 32 == 0) v *= .82f;
+                // потёртости и масляные пятна
+                float st = FBM(x, y, n, 2, 3, 40);
+                if (st > .62f) v *= 1f - (st - .62f) * 1.8f;
+                // заклёпки в углах плит
+                int rx = Mathf.Min(qx, 127 - qx), ry = Mathf.Min(qy, 127 - qy);
+                if ((rx - 9) * (rx - 9) + (ry - 9) * (ry - 9) < 9) v += .07f;
+                v = Mathf.Max(.03f, v);
                 px[y * n + x] = new Color(v * .92f, v * 1.0f, v * 1.16f, 1f);
             }
-        t.SetPixels(px);
-        t.wrapMode = TextureWrapMode.Repeat;
-        t.filterMode = FilterMode.Bilinear;
-        t.anisoLevel = 8;
-        t.Apply();
-        return t;
+        return Make(px, n);
+    }
+
+    // бетон: пятна, поры, швы панелей (светлый, тонируется цветом карты)
+    public static Texture2D Concrete()
+    {
+        int n = 256; var px = new Color[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float v = .72f + (FBM(x, y, n, 4, 5, 3) - .5f) * .34f + (Hash(x, y, 5) - .5f) * .05f;
+                float stain = FBM(x, y, n, 3, 3, 21);
+                if (stain > .58f) v *= 1f - (stain - .58f) * 1.3f;
+                // разводы от стока сверху вниз
+                float drip = VN(x / (float)n * 24f, 0, 24, 77);
+                if (drip > .7f) v *= 1f - (drip - .7f) * (1f - y / (float)n) * .9f;
+                if (Hash(x / 2, y / 2, 11) > .985f) v *= .55f;   // поры
+                int qx = x % 128, qy = y % 64;
+                if (qy < 2) v *= .55f; else if (qy == 2) v *= 1.12f;
+                if (qx < 2) v *= .7f;
+                v = Mathf.Clamp01(v);
+                px[y * n + x] = new Color(v, v, v * 1.02f, 1f);
+            }
+        return Make(px, n);
+    }
+
+    // рифлёный металл с заклёпками и царапинами (светлый, тонируется)
+    public static Texture2D Plate()
+    {
+        int n = 256; var px = new Color[n * n];
+        for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float v = .74f + (FBM(x, y, n, 8, 3, 8) - .5f) * .16f;
+                // горизонтальная шлифовка
+                v += (Hash(0, y, 4) - .5f) * .05f;
+                int qx = x % 128, qy = y % 128;
+                int ed = Mathf.Min(Mathf.Min(qx, 127 - qx), Mathf.Min(qy, 127 - qy));
+                if (ed < 2) v *= .5f; else if (ed < 4) v *= 1.1f;
+                int rx = Mathf.Min(qx, 127 - qx), ry = Mathf.Min(qy, 127 - qy);
+                float rd = (rx - 12) * (rx - 12) + (ry - 12) * (ry - 12);
+                if (rd < 11) v *= rd < 4 ? 1.25f : .6f;
+                // диагональные царапины
+                if (Hash((x + y) / 3, (x * 7 + y * 3) / 61, 6) > .992f) v *= 1.3f;
+                px[y * n + x] = new Color(Mathf.Clamp01(v), Mathf.Clamp01(v), Mathf.Clamp01(v * 1.03f), 1f);
+            }
+        return Make(px, n);
     }
 }
 

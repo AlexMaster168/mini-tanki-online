@@ -80,7 +80,7 @@ if (-not (Test-Path (Join-Path $proj 'ProjectSettings'))) {
 
 # --- синхронизация скриптов
 Say 'Копирую скрипты в проект...'
-foreach ($d in 'Scripts', 'Editor') {
+foreach ($d in 'Scripts', 'Editor', 'Resources') {
     $from = Join-Path $src $d
     $to = Join-Path $proj "Assets\$d"
     robocopy $from $to /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
