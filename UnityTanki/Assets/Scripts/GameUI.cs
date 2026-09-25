@@ -142,8 +142,8 @@ public partial class Game
 
     void DrawLobby()
     {
-        Txt(30, 14, 700, 50, "MINI TANKI", 42, Orange);
         if (garage) { DrawGarage(); return; }
+        Txt(30, 14, 700, 50, "MINI TANKI", 42, Orange);
         Txt(32, 62, 900, 24, "Ангар: выбери орудие, корпус и режим боя", 16, Gray);
         if (Btn(new Rect(vw - 24 - 240, 24, 240, 56), "ГАРАЖ", false, 24)) garage = true;
 
@@ -182,7 +182,7 @@ public partial class Game
         float my2 = my + 212;
         Txt(lx + 14, my2, 300, 24, "КАРТА", 14, Gray);
         for (int i = 0; i < Arena.Maps.Length; i++)
-            if (Btn(new Rect(lx + 14 + (i % 4) * 149, my2 + 26 + (i / 4) * 46, 141, 40), Arena.Maps[i].name, S.map == i, 16)) S.map = i;
+            if (Btn(new Rect(lx + 14 + (i % 6) * 99, my2 + 26 + (i / 6) * 46, 95, 40), Arena.Maps[i].name, S.map == i, 13)) S.map = i;
         Txt(lx + 14, my2 + 120, lw - 28, 40, Arena.Maps[S.map].desc, 13, new Color(.85f, .9f, .97f), TextAnchor.UpperLeft, true);
 
         // правая панель
@@ -218,7 +218,7 @@ public partial class Game
         if (Btn(new Rect(rx, 762, rw, 70), "В БОЙ", false, 30)) StartMatch();
 
         Txt(24, VH - 66, vw - 48, 62,
-            "W/S — ехать вперёд/назад   A/D — поворот корпуса   Мышь — башня и камера   ЛКМ или Пробел — огонь\n1-4 — расходники, 5-9 — гранаты: держи клавишу — прицел (наклон камеры = дальность), отпусти — бросок   Tab — таблица   Esc — пауза   M — звук.   Шафт: держи ЛКМ/ПКМ — прицельный режим, при полном заряде отпусти — убивает с одного попадания.",
+            "W/S — ехать вперёд/назад   A/D — поворот корпуса   Мышь или Z/X — башня, C — башня прямо   ЛКМ или Пробел — огонь\n1-4 — расходники, Q — полный заряд овердрайва, 5-9 — гранаты: держи клавишу — прицел (наклон камеры = дальность), отпусти — бросок   Tab — таблица   Esc — пауза   M — звук.   Шафт: держи ЛКМ/ПКМ — прицельный режим, при полном заряде отпусти — убивает с одного попадания.",
             14, Gray, TextAnchor.UpperLeft, true);
     }
 
@@ -294,7 +294,7 @@ public partial class Game
                 Ring(new Vector2(g.x, g.y + 34), 28f, new Color(1f, .2f, .15f, .9f));
                 Txt(g.x - 40, g.y + 52, 80, 20, Mathf.RoundToInt((t.pos - p.pos).magnitude) + " м", 13, Enemy_Red, TextAnchor.MiddleCenter);
             }
-            if (Carrying(t)) Txt(g.x - 60, g.y - 46, 120, 22, (bombCarrier == t ? "БОМБА!" : "ФЛАГ!"), 15, new Color(1f, .9f, .3f), TextAnchor.MiddleCenter);
+            if (Carrying(t)) Txt(g.x - 60, g.y - 46, 120, 22, (bombCarrier == t ? "БОМБА!" : ballCarrier == t ? "С МЯЧОМ" : "ФЛАГ!"), 15, new Color(1f, .9f, .3f), TextAnchor.MiddleCenter);
             if (p.w.type == WType.Missile && p.lockT == t)
             {
                 bool lk = p.lockTime >= p.w.lockTime;
@@ -479,7 +479,7 @@ public partial class Game
         Box(new Rect(bx, by + 26, bw * Mathf.Clamp01(rf), 7), rf >= 1f ? new Color(1f, .84f, .3f) : Orange);
         float ex = bx;
         if (p.fxBurn > 0) Txt(ex, by - 78, 200, 34, "ГОРИШЬ!", 17, new Color(1f, .55f, .15f));
-        else if (p.fxSlow > 0) Txt(ex, by - 78, 260, 34, "ЗАМОРОЖЕН! " + Mathf.RoundToInt(p.freeze * 100f) + "%", 17, new Color(.56f, .84f, 1f));
+        else if (p.fxSlow > 0) Txt(ex, by - 78, 260, 34, "ЗАМОРОЖЕН! " + Mathf.RoundToInt(Mathf.Clamp01(p.freeze) * 100f) + "%", 17, new Color(.56f, .84f, 1f));
 
         // расходники: клавиши 1-4
         float sx = bx + bw + 30;
@@ -522,6 +522,20 @@ public partial class Game
             {
                 Box(new Rect(x0, y0, 68, 80), new Color(0, 0, 0, .62f));
                 Txt(x0, y0 + 20, 68, 34, Mathf.CeilToInt(invCd[4 + k]).ToString(), 26, Color.white, TextAnchor.MiddleCenter);
+            }
+        }
+        {   // расходник: мгновенный заряд овердрайва, клавиша Q
+            float x0 = sx + 5 * 76, y0 = VH - 96 - 88; Color pc = Data.SuperChargeCol; bool has = inv[9] > 0;
+            Color dim = new Color(pc.r, pc.g, pc.b, .3f);
+            Box(new Rect(x0, y0, 68, 80), Panel);
+            Box(new Rect(x0, y0, 68, 3), has ? pc : dim);
+            Txt(x0, y0 + 6, 68, 30, "ЗАР", 17, has ? pc : dim, TextAnchor.MiddleCenter);
+            Txt(x0, y0 + 36, 68, 20, "x" + inv[9], 15, has ? Color.white : Gray, TextAnchor.MiddleCenter);
+            Txt(x0, y0 + 56, 68, 20, "[Q]", 14, Orange, TextAnchor.MiddleCenter);
+            if (invCd[9] > 0)
+            {
+                Box(new Rect(x0, y0, 68, 80), new Color(0, 0, 0, .62f));
+                Txt(x0, y0 + 20, 68, 34, Mathf.CeilToInt(invCd[9]).ToString(), 26, Color.white, TextAnchor.MiddleCenter);
             }
         }
         {   // суперспособность корпуса: клавиша E

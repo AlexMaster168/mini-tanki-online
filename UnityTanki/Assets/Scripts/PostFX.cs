@@ -7,7 +7,7 @@ public class PostFX : MonoBehaviour
 {
     public static PostFX I;
     Material mat;
-    public float bloom = .3f, thresh = .92f, exposure = 1f, tone = .35f, sat = 1.08f, contrast = 1.03f, vig = 1.2f;
+    public float bloom = .2f, thresh = 1.05f, exposure = .92f, tone = .8f, sat = 1.08f, contrast = 1.03f, vig = 1.2f;
     public Color tint = new Color(1, 1, 1, 0), shadows = new Color(.02f, .04f, .09f, 1f);
 
     public static PostFX Attach(Camera cam)

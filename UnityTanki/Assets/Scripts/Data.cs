@@ -83,7 +83,7 @@ public static class Data
         "Осколочная: взрыв 14 м, до 650 урона, отброс и оглушение",
         "Мортира: артудар, 8 снарядов по 300 урона (радиус 7.5 м) на 15 м",
         "Мина: ставится под себя, взрыв 12 м, до 900 урона и оглушение",
-        "Крио: заморозка на 2 с и замедление 6 с в радиусе 18 м, +150 урона" };
+        "Крио: заморозка на 1.8 с и замедление в радиусе 18 м, +150 урона" };
     public static readonly string[] PaintNames = { "Синий", "Красный", "Зелёный", "Жёлтый", "Оранжевый", "Фиолетовый", "Бирюзовый", "Розовый", "Белый", "Чёрный", "Золотой", "Хаки" };
     public static readonly Color[] Paints = { M.Hex("#3aa0ff"), M.Hex("#e33a3a"), M.Hex("#3fcf5a"), M.Hex("#ffd21f"), M.Hex("#ff8a1f"), M.Hex("#a55cff"), M.Hex("#22d8c8"), M.Hex("#ff7ac8"), M.Hex("#ececf2"), M.Hex("#26282e"), M.Hex("#d9b23a"), M.Hex("#7d8a4a") };
     public static readonly string[] SkinNames = { "Заводской", "Камуфляж", "Неон", "Карбон", "Золото" };
@@ -152,6 +152,7 @@ public static class Data
         new DiffDef{ name="Киберспортсмен", err=.07f, dodge=.6f, lead=.9f, turn=4.2f, dmg=1f },
     };
 
+    public static readonly Color SuperChargeCol = M.Hex("#c07bff");
     public static readonly string[] PUName = { "Ремонт", "Двойной урон", "Защита", "Ускорение" };
     public static readonly string[] PUSym = { "+", "x2", "DEF", ">>" };
     public static readonly float[] PUTime = { 0, 20, 20, 15 };

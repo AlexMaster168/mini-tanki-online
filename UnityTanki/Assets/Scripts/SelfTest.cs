@@ -11,16 +11,23 @@ public partial class Game
     List<string> dbg = new List<string>();
     void Dbg(string s) { if (selfTest) dbg.Add(((int)time) + "с " + s); }
 
-    bool uiAudit;
+    bool uiAudit, shotMode;
     List<string> logErrs = new List<string>();
     HashSet<string> auditSeen = new HashSet<string>();
     List<string> auditLog = new List<string>();
 
     void Start()
     {
-        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uiaudit") >= 0) Application.runInBackground = true;
+        if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uiaudit") >= 0 || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-shots") >= 0) Application.runInBackground = true;
         var args = System.Environment.GetCommandLineArgs();
         bool st1 = System.Array.IndexOf(args, "-selftest") >= 0, st2 = System.Array.IndexOf(args, "-uiaudit") >= 0;
+        if (System.Array.IndexOf(args, "-shots") >= 0)
+        {
+            shotMode = true;
+            int di = System.Array.IndexOf(args, "-shotdir");
+            StartCoroutine(RunShots(di >= 0 && di + 1 < args.Length ? args[di + 1] : "shots"));
+            return;
+        }
         if (!st1 && !st2) return;
         Application.logMessageReceived += (msg, stack, type) =>
         {
@@ -41,6 +48,61 @@ public partial class Game
         if (why == null) return;
         string key = s + why;
         if (auditSeen.Add(key)) auditLog.Add("[" + state + "] \"" + (s.Length > 70 ? s.Substring(0, 70) + "…" : s.Replace("\n", " / ")) + "\" — " + why);
+    }
+
+    // скриншоты для README: сохраняется только кадр самой игры (без рабочего стола)
+    IEnumerator Snap(string dir, string name)
+    {
+        yield return new WaitForEndOfFrame();
+        var tex = ScreenCapture.CaptureScreenshotAsTexture();
+        System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(90));
+        Destroy(tex);
+    }
+
+    IEnumerator RunShots(string dir)
+    {
+        System.IO.Directory.CreateDirectory(dir);
+        yield return Frames(5);
+        S.wk = "rail"; S.hk = "titan"; S.mode = GameMode.TDM; S.map = 0; S.paint = 0; S.skin = 0; S.drone = 0; S.aug = 0;
+        EnterLobby();
+        yield return new WaitForSecondsRealtime(2.5f);
+        yield return Snap(dir, "lobby");
+        S.paint = 10; S.skin = 2; S.drone = 2; S.aug = 8; S.hk = "viking"; RebuildPreview(); garage = true;
+        yield return new WaitForSecondsRealtime(1.5f);
+        yield return Snap(dir, "garage");
+        garage = false; S.paint = 0; S.skin = 0; S.drone = 0; S.aug = 0;
+        // map, mode, weapon, hull, name, wait
+        var cfg = new object[][]
+        {
+            new object[] { 0, GameMode.TDM, "twins", "hunter", "battle-neon", 14f },
+            new object[] { 4, GameMode.DM, "thunder", "viking", "battle-desert", 12f },
+            new object[] { 5, GameMode.KOTH, "tsunami", "mammoth", "battle-arctic", 14f },
+            new object[] { 7, GameMode.PAYLOAD, "magnum", "dictator", "battle-canyon", 16f },
+            new object[] { 2, GameMode.FOOTBALL, "vulcan", "hornet", "battle-football", 14f },
+            new object[] { 6, GameMode.JUGG, "tesla", "wasp", "battle-jugg", 14f },
+            new object[] { 1, GameMode.BOMB, "isida", "titan", "battle-factory", 16f },
+            new object[] { 3, GameMode.JTEAM, "fire", "viking", "battle-fortress", 14f },
+            new object[] { 8, GameMode.CTF, "gauss", "hunter", "battle-plains", 14f },
+            new object[] { 10, GameMode.CP, "striker", "mammoth", "battle-craters", 14f },
+            new object[] { 11, GameMode.ELIM, "freeze", "dictator", "battle-plateau", 14f },
+            new object[] { 9, GameMode.SLEDGE, "sledge", "wasp", "battle-oasis", 12f },
+        };
+        foreach (var c in cfg)
+        {
+            S.map = (int)c[0]; S.mode = (GameMode)c[1]; S.wk = (string)c[2]; S.hk = (string)c[3]; S.bots = 9; S.diff = 1;
+            S.FixLimit(); S.limit = Settings.Limits(S.mode)[0];
+            StartMatch();
+            player.ai = new Bot { idx = 50, role = "atk", D = Data.Diffs[1] };
+            float t0 = Time.realtimeSinceStartup, wait = (float)c[5];
+            while ((Time.realtimeSinceStartup - t0 < wait || !player.alive) && Time.realtimeSinceStartup - t0 < wait + 25f)
+            {
+                camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, player.tur * Mathf.Rad2Deg, .08f) * Mathf.Deg2Rad;
+                camPitch = 30f;
+                yield return null;
+            }
+            yield return Snap(dir, (string)c[4]);
+        }
+        Application.Quit();
     }
 
     IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
@@ -86,7 +148,7 @@ public partial class Game
     IEnumerator RunSelfTest()
     {
         var sb = new StringBuilder();
-        sb.AppendLine("карта | режим | шагов | конец | счёт | ошибка | вне карты | в стене | простой ботов | события");
+        sb.AppendLine("карта | режим | шагов | конец | счёт | ошибка | вне карты | в стене | простой ботов | внутри танков | корпус в стене | события");
         var modes = (GameMode[])System.Enum.GetValues(typeof(GameMode));
         int total = 0, bad = 0;
         for (int m = 0; m < Arena.Maps.Length; m++)
@@ -99,7 +161,7 @@ public partial class Game
                 S.aug = 7 + (total % 6); S.FixLimit(); S.limit = Settings.Limits(mode)[0];
                 float simT = ad ? 420f : mode == GameMode.FOOTBALL ? 240f : 40f;
                 dbg.Clear();
-                string err = null; int oob = 0, inW = 0, steps = 0, idle = 0;
+                string err = null; int oob = 0, inW = 0, steps = 0, idle = 0, inT = 0, hullW = 0;
                 var trav = new Dictionary<Tank, float>(); var last = new Dictionary<Tank, Vector2>();
                 try
                 {
@@ -113,6 +175,7 @@ public partial class Game
                     try { Step(.05f); }
                     catch (System.Exception e) { err = e.GetType().Name + " " + e.Message + " @ " + FirstLine(e.StackTrace); break; }
                     steps++;
+                    HullChecks(ref inT, ref hullW);
                     foreach (var t in tanks)
                     {
                         if (!t.alive) { last[t] = t.pos; continue; }
@@ -138,18 +201,43 @@ public partial class Game
                 else if (mode == GameMode.SURV) ev = "волн:" + wave;
                 else if (mode == GameMode.ELIM) ev = "раундов:" + round;
                 ev += " гранат:" + CountDbg("nade") + " убийств:" + KillsSum();
-                sb.AppendLine(Arena.Maps[m].name + " | " + mode + " | " + steps + " | " + (ended ? "да" : "нет") + " | " + score[0] + ":" + score[1] + " | " + (err ?? "-") + " | " + oob + " | " + inW + " | " + idle + " | " + ev);
+                sb.AppendLine(Arena.Maps[m].name + " | " + mode + " | " + steps + " | " + (ended ? "да" : "нет") + " | " + score[0] + ":" + score[1] + " | " + (err ?? "-") + " | " + oob + " | " + inW + " | " + idle + " | " + inT + " | " + hullW + " | " + ev);
                 total++;
-                if (err != null || oob > 0 || inW > 0) bad++;
+                if (err != null || oob > 0 || inW > 0 || inT > 0 || hullW > 0) bad++;
                 yield return null;
             }
         }
+        sb.AppendLine("внутри танков: у стены " + ovWall + ", на открытом " + ovOpen + ", из них с новичком (спавн) " + ovSpawn + ", оба стоят " + ovStill);
         sb.AppendLine("ИТОГО прогонов: " + total + ", с проблемами: " + bad);
         sb.AppendLine("ОШИБКИ В ЛОГЕ (" + logErrs.Count + ")");
         foreach (var l in logErrs) sb.AppendLine(l);
         try { System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../selftest.txt"), sb.ToString(), Encoding.UTF8); } catch (System.Exception e) { Debug.Log("selftest write fail " + e); }
         Debug.Log("SELFTEST DONE " + total + " bad=" + bad);
         Application.Quit();
+    }
+
+    int ovWall, ovOpen, ovSpawn, ovStill;
+    // корпус глубоко в стене или в другом танке
+    void HullChecks(ref int inT, ref int hullW)
+    {
+        for (int i = 0; i < tanks.Count; i++)
+        {
+            var a = tanks[i]; if (!a.alive) continue;
+            float ra = HullRad(a), oa = HullOff(a); Vector2 da = M.Dir(a.hull);
+            for (int k = -1; k <= 1; k++)
+                if (InWall(a.pos + da * (oa * k), ra * .7f)) { hullW++; break; }
+            for (int j = i + 1; j < tanks.Count; j++)
+            {
+                var b = tanks[j]; if (!b.alive) continue;
+                if ((b.pos - a.pos).sqrMagnitude > 64f) continue;
+                float rb = HullRad(b), ob = HullOff(b); Vector2 db = M.Dir(b.hull);
+                bool deep = false;
+                for (int ka = -1; ka <= 1 && !deep; ka++)
+                    for (int kb = -1; kb <= 1; kb++)
+                        if (((a.pos + da * (oa * ka)) - (b.pos + db * (ob * kb))).magnitude < (ra + rb) * .7f) { deep = true; break; }
+                if (deep) { inT++; if (InWall(a.pos, ra + 1.5f) || InWall(b.pos, rb + 1.5f)) ovWall++; else ovOpen++; if (a.fxInv > 0 || b.fxInv > 0) ovSpawn++; if (a.spd == 0 && b.spd == 0) ovStill++; }
+            }
+        }
     }
 
     int KillsSum() { int n = 0; foreach (var t in tanks) n += t.kills; return n; }

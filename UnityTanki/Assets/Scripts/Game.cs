@@ -252,7 +252,7 @@ public partial class Game : MonoBehaviour
         fill.intensity = .35f;
         fill.shadows = LightShadows.None;
         sun.shadowNormalBias = .6f; sun.shadowBias = .04f;
-        RenderSettings.reflectionIntensity = 1f;
+        RenderSettings.reflectionIntensity = .55f;
         RenderSettings.defaultReflectionMode = UnityEngine.Rendering.DefaultReflectionMode.Skybox;
         RenderSettings.defaultReflectionResolution = 128;
         cam.allowMSAA = true;
@@ -278,11 +278,15 @@ public partial class Game : MonoBehaviour
         new Atmo { sky = Cl(.5f,.66f,.9f), ground = Cl(.5f,.6f,.72f), ambSky = Cl(.62f,.72f,.9f), ambEq = Cl(.5f,.58f,.7f), ambGnd = Cl(.34f,.4f,.5f), fog = Cl(.55f,.66f,.8f), sun = Cl(.9f,.95f,1f), fill = Cl(.7f,.85f,1f), tint = Cl(.94f,1f,1.1f), shadows = Cl(.02f,.04f,.09f), exp = 1.1f, dens = .0034f, sunI = 1.05f, fillI = .5f, sunPitch = 36, sunYaw = -120, thick = .8f, bloom = .7f, sat = 1.05f, expo = 1.05f },
         new Atmo { sky = Cl(.15f,.28f,.22f), ground = Cl(.05f,.09f,.08f), ambSky = Cl(.26f,.42f,.36f), ambEq = Cl(.18f,.28f,.24f), ambGnd = Cl(.07f,.11f,.1f), fog = Cl(.05f,.11f,.09f), sun = Cl(.7f,1f,.85f), fill = Cl(.4f,.9f,.7f), tint = Cl(.92f,1.06f,.98f), shadows = Cl(.01f,.05f,.04f), exp = .7f, dens = .0046f, sunI = .85f, fillI = .5f, sunPitch = 55, sunYaw = 100, thick = 1f, bloom = .95f, sat = 1.12f, expo = 1.08f },
         new Atmo { sky = Cl(.75f,.34f,.2f), ground = Cl(.2f,.1f,.07f), ambSky = Cl(.62f,.42f,.34f), ambEq = Cl(.42f,.28f,.22f), ambGnd = Cl(.17f,.1f,.08f), fog = Cl(.28f,.13f,.09f), sun = Cl(1f,.6f,.32f), fill = Cl(.35f,.4f,.8f), tint = Cl(1.1f,.96f,.86f), shadows = Cl(.06f,.02f,.03f), exp = .95f, dens = .003f, sunI = 1.2f, fillI = .35f, sunPitch = 22, sunYaw = -50, thick = 1.7f, bloom = .8f, sat = 1.14f, expo = 1.06f },
+        new Atmo { sky = Cl(.4f,.62f,.95f), ground = Cl(.28f,.42f,.22f), ambSky = Cl(.6f,.7f,.85f), ambEq = Cl(.44f,.52f,.4f), ambGnd = Cl(.24f,.3f,.2f), fog = Cl(.5f,.64f,.72f), sun = Cl(1f,.96f,.85f), fill = Cl(.6f,.75f,1f), tint = Cl(.97f,1.04f,.95f), shadows = Cl(.02f,.05f,.05f), exp = 1.1f, dens = .0018f, sunI = 1.2f, fillI = .35f, sunPitch = 58, sunYaw = 30, thick = .9f, bloom = .5f, sat = 1.1f, expo = 1.02f },
+        new Atmo { sky = Cl(.3f,.62f,.8f), ground = Cl(.5f,.42f,.28f), ambSky = Cl(.55f,.68f,.72f), ambEq = Cl(.5f,.46f,.36f), ambGnd = Cl(.34f,.28f,.2f), fog = Cl(.5f,.6f,.55f), sun = Cl(1f,.9f,.7f), fill = Cl(.4f,.85f,.8f), tint = Cl(1.05f,1.02f,.9f), shadows = Cl(.03f,.05f,.04f), exp = 1.1f, dens = .002f, sunI = 1.25f, fillI = .35f, sunPitch = 55, sunYaw = -20, thick = 1f, bloom = .55f, sat = 1.1f, expo = 1.02f },
+        new Atmo { sky = Cl(.6f,.3f,.22f), ground = Cl(.18f,.1f,.08f), ambSky = Cl(.55f,.4f,.36f), ambEq = Cl(.4f,.28f,.24f), ambGnd = Cl(.16f,.1f,.09f), fog = Cl(.3f,.16f,.12f), sun = Cl(1f,.6f,.4f), fill = Cl(.4f,.5f,.9f), tint = Cl(1.08f,.95f,.9f), shadows = Cl(.05f,.02f,.03f), exp = .9f, dens = .0024f, sunI = 1.15f, fillI = .3f, sunPitch = 26, sunYaw = 110, thick = 1.6f, bloom = .8f, sat = 1.12f, expo = 1.05f },
+        new Atmo { sky = Cl(.5f,.6f,.85f), ground = Cl(.3f,.34f,.42f), ambSky = Cl(.58f,.64f,.8f), ambEq = Cl(.44f,.48f,.58f), ambGnd = Cl(.26f,.28f,.34f), fog = Cl(.52f,.58f,.72f), sun = Cl(.95f,.95f,1f), fill = Cl(.75f,.6f,1f), tint = Cl(.97f,.98f,1.06f), shadows = Cl(.03f,.03f,.09f), exp = 1.05f, dens = .0016f, sunI = 1.15f, fillI = .4f, sunPitch = 45, sunYaw = -80, thick = .9f, bloom = .6f, sat = 1.08f, expo = 1.03f },
     };
 
     void ApplyAtmosphere(int map)
     {
-        var a = Atmos[((map % 8) + 8) % 8];
+        var a = Atmos[Mathf.Clamp(map, 0, Atmos.Length - 1)];
         var sk = RenderSettings.skybox;
         if (sk != null)
         {
@@ -296,7 +300,7 @@ public partial class Game : MonoBehaviour
         if (sunL != null) { sunL.color = a.sun; sunL.intensity = a.sunI; sunL.transform.rotation = Quaternion.Euler(a.sunPitch, a.sunYaw, 0f); }
         if (fillL != null) { fillL.color = a.fill; fillL.intensity = a.fillI; fillL.transform.rotation = Quaternion.Euler(30f, a.sunYaw + 180f, 0f); }
         var pf = PostFX.I;
-        if (pf != null) { pf.tint = new Color(a.tint.r, a.tint.g, a.tint.b, .35f); pf.shadows = new Color(a.shadows.r, a.shadows.g, a.shadows.b, 1f); pf.bloom = a.bloom * .35f; pf.sat = 1f + (a.sat - 1f) * .6f; pf.exposure = 1f + (a.expo - 1f) * .4f; }
+        if (pf != null) { pf.tint = new Color(a.tint.r, a.tint.g, a.tint.b, .35f); pf.shadows = new Color(a.shadows.r, a.shadows.g, a.shadows.b, 1f); pf.bloom = a.bloom * .25f; pf.sat = 1f + (a.sat - 1f) * .8f; pf.exposure = .9f + (a.expo - 1f) * .4f; }
         DynamicGI.UpdateEnvironment();
     }
 
@@ -366,7 +370,7 @@ public partial class Game : MonoBehaviour
     // ================= старт матча =================
     public void StartMatch()
     {
-        if (!selfTest && !uiAudit) S.Save();
+        if (!selfTest && !uiAudit && !shotMode) S.Save();
         ClearMatch();
         Arena.SelectMap(S.map);
         Arena.Build();
@@ -439,12 +443,13 @@ public partial class Game : MonoBehaviour
         }
         for (int i = 0; i < 4; i++) inv[i] = 50;
         for (int i = 4; i < 9; i++) inv[i] = 30;
-        System.Array.Clear(invCd, 0, 9);
+        inv[9] = 50;
+        System.Array.Clear(invCd, 0, 10);
         for (int i = 0; i < 5; i++) SpawnPU(false);
         player.fxInv = 3f;
 
         state = GState.Play;
-        if (!uiAudit) Cursor.lockState = CursorLockMode.Locked;
+        if (!uiAudit && !shotMode) Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         cam.fieldOfView = 60f;
         cam.transform.position = M.V3(player.pos, 6f);
@@ -533,11 +538,29 @@ public partial class Game : MonoBehaviour
             float md = 1e9f;
             foreach (var o in tanks) if (o.alive && Enemy(t, o)) md = Mathf.Min(md, (o.pos - s).magnitude);
             md += Random.value * 12f;
+            float na = 1e9f;
+            foreach (var o in tanks) if (o != t && o.alive) na = Mathf.Min(na, (o.pos - s).magnitude);
+            if (na < 7f) md -= (7f - na) * 40f;   // занятую точку не берём
             if (md > bd) { bd = md; best = s; }
+        }
+        // ищем ближайшее свободное место: не в стене и не внутри других танков
+        for (int r = 0; r <= 14; r += 2)
+        {
+            bool found = false;
+            for (int k = 0; k < (r == 0 ? 1 : 10) && !found; k++)
+            {
+                Vector2 cand = best + M.Dir(k * M.TAU / 10f + r) * r;
+                cand.x = Mathf.Clamp(cand.x, 4f, Arena.W - 4f); cand.y = Mathf.Clamp(cand.y, 4f, Arena.H - 4f);
+                if (InWall(cand, 3.2f)) continue;
+                bool free = true;
+                foreach (var o in tanks) if (o != t && o.alive && (o.pos - cand).magnitude < t.R + o.R + 1f) { free = false; break; }
+                if (free) { best = cand; found = true; }
+            }
+            if (found) break;
         }
         t.pos = best; t.vel = Vector2.zero; t.spd = 0;
         t.hull = M.AngTo(best, new Vector2(Arena.W / 2, Arena.H / 2)); t.tur = t.hull; t.inAim = t.hull;
-        t.hp = t.maxhp; t.alive = true; t.cd = .8f; t.cdMax = .8f; t.charge = 0; t.rc = 0; t.spin = 0; t.beamT = null; t.ammo = t.w.mag; t.freeze = 0;
+        t.hp = t.maxhp; t.alive = true; t.cd = .8f; t.cdMax = .8f; t.charge = 0; t.rc = 0; t.spin = 0; t.beamT = null; t.ammo = t.w.mag; t.freeze = 0; t.iceT = t.iceCd = 0;
         t.fxDD = t.fxArmor = t.fxSpeed = t.fxSlow = t.fxBurn = 0; t.over = t.fxOD = t.fxRage = t.stun = t.fxImm = t.fxPierce = t.domeT = t.supLock = 0; t.sup = .3f; t.fxInv = 2.5f;
         if (t.ai != null) t.ai.Reset();
         if (t == player) camYaw = t.hull;
@@ -608,7 +631,7 @@ public partial class Game : MonoBehaviour
         else if (state == GState.Ended) Step(dt * .5f);
     }
 
-    void OnApplicationFocus(bool focus) { if (!focus && state == GState.Play) Pause(); }
+    void OnApplicationFocus(bool focus) { if (!focus && state == GState.Play && !shotMode && !uiAudit) Pause(); }
 
     public void Pause()
     {
@@ -620,7 +643,7 @@ public partial class Game : MonoBehaviour
     {
         if (state != GState.Paused) return;
         state = GState.Play;
-        if (!uiAudit) Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
+        if (!uiAudit && !shotMode) Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
     }
 
     void LobbyUpdate(float dt)
@@ -636,7 +659,7 @@ public partial class Game : MonoBehaviour
         time += dt; startHint -= dt; medalT -= dt;
         if (!ended) { matchT -= dt; if (matchT <= 0) EndMatch(); }
         for (int ri = 0; ri < 3; ri++) reveal[ri] = Mathf.Max(0, reveal[ri] - dt);
-        for (int ci = 0; ci < 9; ci++) invCd[ci] = Mathf.Max(0, invCd[ci] - dt);
+        for (int ci = 0; ci < 10; ci++) invCd[ci] = Mathf.Max(0, invCd[ci] - dt);
         puTimer -= dt;
         if (puTimer <= 0) { puTimer = 8f + Random.value * 4f; SpawnPU(true); }
         PlayerInput(dt);
@@ -655,9 +678,13 @@ public partial class Game : MonoBehaviour
             if (t.drone == 1) t.hp = Mathf.Min(t.maxhp, t.hp + Mathf.Min(t.maxhp * .012f, 20f) * dt);
             if (t.drone == 5) { t.droneT -= dt; if (t.droneT <= 0) { t.droneT = 1.3f; DroneShot(t); } }
             t.fxBurn = Mathf.Max(0, t.fxBurn - dt); t.fxInv = Mathf.Max(0, t.fxInv - dt);
-            t.freeze = Mathf.Max(0, t.freeze - dt * .35f);
+            t.freeze = Mathf.Clamp01(t.freeze - dt * .5f);
+            // полная заморозка — временная: до 2 с, потом оттаивает и 7 с не замораживается намертво
+            if (t.freeze >= .97f && t.iceT <= 0 && t.iceCd <= 0) { t.iceT = 2f; t.iceCd = 7f; }
+            t.iceT = Mathf.Max(0, t.iceT - dt); t.iceCd = Mathf.Max(0, t.iceCd - dt);
+            if (t.iceT > 0 && t.freeze < .6f) t.freeze = .6f;
             if (t.h == Data.JuggHull) t.fxImm = 1f;   // джагер не горит и не замерзает
-            if (t.fxImm > 0) { t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0; }
+            if (t.fxImm > 0) { t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.iceT = 0; t.stun = 0; }
             if (t.fxBurn > 0)
             {
                 Hurt(t, 20f * dt, t.burnOwner, true);
@@ -677,14 +704,14 @@ public partial class Game : MonoBehaviour
             UpdWeapon(t, dt);
             CollectPU(t);
         }
-        TankCollide();
-        foreach (var ut in tanks) if (ut.alive) Unstuck(ut);
+        Separate();
         UpdProjs(dt);
         UpdWrecks(dt);
         UpdBombs(dt);
         UpdNades(dt);
         UpdOrbs(dt);
         UpdModes(dt);
+        Separate();   // после отбросов взрывами и выстрелами тоже разводим танки
         UpdVisuals(dt);
 
         for (int i = beams.Count - 1; i >= 0; i--)
@@ -706,7 +733,7 @@ public partial class Game : MonoBehaviour
 
     void PlayerInput(float dt)
     {
-        if (selfTest) return;
+        if (selfTest || shotMode) return;
         var p = player;
         Vector2 md = Inp.MouseDelta;
         if (!ended)
@@ -714,6 +741,13 @@ public partial class Game : MonoBehaviour
             float sens = S.sens;
             if (p.alive && p.w.type == WType.Shaft) sens *= Mathf.Lerp(1f, .35f, p.charge);
             camYaw += md.x * sens * Mathf.Deg2Rad;
+            // башня с клавиатуры: Z/X — крутить влево/вправо, C — вернуть башню вперёд по корпусу
+            if (p.alive)
+            {
+                float tk = (Inp.Held(K.X) ? 1f : 0f) - (Inp.Held(K.Z) ? 1f : 0f);
+                if (tk != 0f) camYaw += tk * 2.4f * dt * (p.w.type == WType.Shaft ? Mathf.Lerp(1f, .35f, p.charge) : 1f);
+                if (Inp.Down(K.C)) camYaw = p.hull;
+            }
             camPitch = Mathf.Clamp(camPitch - md.y * sens, 6f, 60f);
         }
         if (ended || !p.alive) { p.inF = 0; p.inT = 0; p.inFire = false; return; }
@@ -726,6 +760,7 @@ public partial class Game : MonoBehaviour
         if (Inp.Down(K.N3)) UseItem(2);
         if (Inp.Down(K.N4)) UseItem(3);
         if (Inp.Down(K.E)) UseSuper(p);
+        if (Inp.Down(K.Q)) UseCharge(p);
         p.inAlt = Inp.Aim;
         if (Inp.Down(K.F)) PassBall(p);
         for (int gk = 0; gk < 5; gk++)
@@ -746,12 +781,12 @@ public partial class Game : MonoBehaviour
         if (t.fxSpeed > 0) sm *= 1.5f;
         if (t.fxOD > 0) sm *= 1.7f;
         if (t.drone == 4) sm *= 1.1f;
-        if (t.fxSlow > 0) sm *= t.freeze >= .97f ? 0f : Mathf.Lerp(.8f, .12f, t.freeze);   // полная заморозка = приморожен к месту
+        if (t.fxSlow > 0) sm *= t.iceT > 0 ? 0f : Mathf.Lerp(.8f, .12f, t.freeze);   // полная заморозка = приморожен к месту
         if (Carrying(t)) sm *= .9f;
         if (t.stun > 0) sm = 0f;
         float slowT = (t.w.type == WType.Shaft && t.charge > 0) ? .2f : 1f;
         if (t.w.type == WType.Vulcan && t.inFire && t.spin > .1f) slowT *= .55f;
-        t.hull += t.inT * h.turn * dt * (t.stun > 0 ? 0f : 1f) * (t.fxSlow > 0 ? (t.freeze >= .97f ? 0f : Mathf.Lerp(.7f, .15f, t.freeze)) : 1f) * (t.fxSpeed > 0 ? 1.25f : 1f);
+        t.hull += t.inT * h.turn * dt * (t.stun > 0 ? 0f : 1f) * (t.fxSlow > 0 ? (t.iceT > 0 ? 0f : Mathf.Lerp(.7f, .15f, t.freeze)) : 1f) * (t.fxSpeed > 0 ? 1.25f : 1f);
         float target = t.inF * h.spd * sm * (t.inF < 0 ? .7f : 1f) * slowT;
         t.spd += (target - t.spd) * Mathf.Min(1f, dt * 5f);
         Vector2 old = t.pos;
@@ -783,9 +818,7 @@ public partial class Game : MonoBehaviour
         {
             Vector2 old = o.pos;
             o.pos += step;
-            Arena.ResolveWalls(ref o.pos, o.R);
-            o.pos.x = Mathf.Clamp(o.pos.x, o.R, Arena.W - o.R);
-            o.pos.y = Mathf.Clamp(o.pos.y, o.R, Arena.H - o.R);
+            ResolveHullWalls(o);
             if ((o.pos - old).sqrMagnitude < 1e-6f) break;
         }
     }
@@ -815,22 +848,70 @@ public partial class Game : MonoBehaviour
         t.pos = Arena.Spawns[0];
     }
 
+    // форма корпуса: 3 круга вдоль оси (нос, центр, корма), чтобы длинные танки не влезали носом в стены
+    float HullRad(Tank t) { return Mathf.Max(.8f, t.h.wid * t.h.scale * .5f * .96f); }
+    float HullOff(Tank t) { return Mathf.Max(0f, t.h.len * t.h.scale * .5f - HullRad(t)); }
+
+    public void ResolveHullWalls(Tank t)
+    {
+        float rc = HullRad(t), off = HullOff(t);
+        Vector2 d = M.Dir(t.hull);
+        for (int it = 0; it < 3; it++)
+        {
+            float mx = 0, my = 0;
+            for (int k = -1; k <= 1; k++)
+            {
+                if (off < .05f && k != 0) continue;
+                Vector2 c0 = t.pos + d * (off * k), c = c0;
+                Arena.ResolveWalls(ref c, rc);
+                float dx = c.x - c0.x, dy = c.y - c0.y;
+                if (Mathf.Abs(dx) > Mathf.Abs(mx)) mx = dx;
+                if (Mathf.Abs(dy) > Mathf.Abs(my)) my = dy;
+            }
+            t.pos.x += mx; t.pos.y += my;
+            if (Mathf.Abs(mx) + Mathf.Abs(my) < .001f) break;
+        }
+        float ex = rc + off * Mathf.Abs(d.x), ey = rc + off * Mathf.Abs(d.y);
+        t.pos.x = Mathf.Clamp(t.pos.x, ex, Arena.W - ex);
+        t.pos.y = Mathf.Clamp(t.pos.y, ey, Arena.H - ey);
+    }
+
+    // танки не заезжают друг в друга: круги корпусов расталкиваются в несколько проходов
+    void Separate()
+    {
+        TankCollide();
+        foreach (var ut in tanks) if (ut.alive) { ResolveHullWalls(ut); Unstuck(ut); }
+    }
+
     void TankCollide()
     {
-        for (int i = 0; i < tanks.Count; i++)
-            for (int j = i + 1; j < tanks.Count; j++)
-            {
-                var a = tanks[i]; var b = tanks[j];
-                if (!a.alive || !b.alive) continue;
-                Vector2 dv = b.pos - a.pos;
-                float d = dv.magnitude, m = a.R + b.R;
-                if (d < m && d > .01f)
+        for (int pass = 0; pass < 3; pass++)
+        {
+            bool any = false;
+            for (int i = 0; i < tanks.Count; i++)
+                for (int j = i + 1; j < tanks.Count; j++)
                 {
-                    Vector2 push = dv / d * ((m - d) / 2f);
-                    a.pos -= push; b.pos += push;
-                    Arena.ResolveWalls(ref a.pos, a.R); Arena.ResolveWalls(ref b.pos, b.R);
+                    var a = tanks[i]; var b = tanks[j];
+                    if (!a.alive || !b.alive) continue;
+                    float reach = a.h.len * a.h.scale * .5f + b.h.len * b.h.scale * .5f;
+                    if ((b.pos - a.pos).sqrMagnitude > reach * reach) continue;
+                    float ra = HullRad(a), rb = HullRad(b), oa = HullOff(a), ob = HullOff(b);
+                    Vector2 da = M.Dir(a.hull), db = M.Dir(b.hull);
+                    for (int ka = -1; ka <= 1; ka++)
+                        for (int kb = -1; kb <= 1; kb++)
+                        {
+                            if ((oa < .05f && ka != 0) || (ob < .05f && kb != 0)) continue;
+                            Vector2 ca = a.pos + da * (oa * ka), cb = b.pos + db * (ob * kb);
+                            Vector2 dv = cb - ca; float d = dv.magnitude, m = ra + rb;
+                            if (d >= m) continue;
+                            Vector2 dir = d > .01f ? dv / d : M.Dir(Random.value * M.TAU);
+                            Vector2 push = dir * ((m - d) * .5f + .01f);
+                            a.pos -= push; b.pos += push; any = true;
+                        }
                 }
-            }
+            if (!any) break;
+            foreach (var t in tanks) if (t.alive) ResolveHullWalls(t);
+        }
     }
 
     // ================= урон =================
@@ -900,7 +981,7 @@ public partial class Game : MonoBehaviour
 
     void Kill(Tank t, Tank att)
     {
-        if (t == player) System.Array.Clear(invCd, 0, 9);   // после смерти расходники откатываются сразу
+        if (t == player) System.Array.Clear(invCd, 0, 10);   // после смерти расходники откатываются сразу
         t.alive = false; t.deaths++; t.respT = 3f; t.killer = att; t.beamT = null; t.charge = 0; t.rc = 0; t.firing = false;
         DropFlags(t);
         bool by = att != null && att != t;
@@ -1274,8 +1355,7 @@ public partial class Game : MonoBehaviour
                             p.hit.Add(t);
                             Hurt(t, p.dmg, p.owner);
                             Vector2 wdir = p.v / Mathf.Max(.01f, p.v.magnitude);
-                            t.pos += wdir * 5f;
-                            Arena.ResolveWalls(ref t.pos, t.R);
+                            Shove(t, wdir * 5f);
                             t.fxSlow = Mathf.Max(t.fxSlow, .9f); t.freeze = Mathf.Max(t.freeze, .3f);
                             Fx.I.Burst(M.V3(t.pos, 1.4f), 10, p.col, 9f, .35f, .4f);
                         }
@@ -1844,7 +1924,7 @@ public partial class Game : MonoBehaviour
                 foreach (var o in tanks)
                 {
                     if (!o.alive || !Enemy(o0, o) || (o.pos - b).magnitude > 18f) continue;
-                    o.freeze = 2f; o.fxSlow = 6f; Hurt(o, 150f, o0);
+                    o.freeze = 1f; o.fxSlow = 3.5f; if (o.iceCd <= 0) { o.iceT = 1.8f; o.iceCd = 7f; } Hurt(o, 150f, o0);
                     Fx.I.Burst(M.V3(o.pos, 1.5f), 14, c, 8f, .6f, .35f);
                 }
                 Fx.I.Ring3(M.V3(b), 18f, 1.1f, c); Fx.I.Ring3(M.V3(b), 10f, .7f, c);
@@ -2124,8 +2204,8 @@ public partial class Game : MonoBehaviour
     }
 
     // ================= дроп и расходники =================
-    public int[] inv = new int[9];
-    public float[] invCd = new float[9];
+    public int[] inv = new int[10];
+    public float[] invCd = new float[10];
     const float ITEM_CD = 15f;
     const int INV_MAX = 99;
     static readonly PUT[] Bag = { PUT.Repair, PUT.Repair, PUT.Repair, PUT.DD, PUT.DD, PUT.Armor, PUT.Armor, PUT.Speed, PUT.Speed };
@@ -2341,6 +2421,22 @@ public partial class Game : MonoBehaviour
     }
 
     // использовать расходник (клавиши 1-4)
+    // расходник: мгновенно заряжает овердрайв до 100%
+    void UseCharge(Tank p)
+    {
+        if (p == null || !p.alive || ended || inv[9] <= 0) return;
+        if (p.supLock > 0) { Pop(p.pos, "ЭМИ! расходники заблокированы", Gray); return; }
+        if (invCd[9] > 0) { Pop(p.pos, "КД " + Mathf.CeilToInt(invCd[9]) + " с", Gray); return; }
+        if (p.h == Data.JuggHull) { Pop(p.pos, "Джагеру недоступно", Gray); return; }
+        if (p.sup >= 1f) { Pop(p.pos, "Овердрайв уже заряжен", Gray); return; }
+        p.sup = 1f; inv[9]--; invCd[9] = ITEM_CD;
+        Color c = Data.SuperChargeCol;
+        Pop(p.pos, "ОВЕРДРАЙВ ЗАРЯЖЕН!", c, true);
+        Fx.I.Ring3(M.V3(p.pos), 6f, .5f, c);
+        Fx.I.Burst(M.V3(p.pos, 1.5f), 20, c, 12f, .6f, .4f);
+        Sfx.Play2D("use", .75f, 1.5f);
+    }
+
     public void UseItem(int k)
     {
         var p = player;
@@ -2587,7 +2683,8 @@ public partial class Game : MonoBehaviour
         if (state == GState.Lobby)
         {
             Vector3 hp = hangar.position;
-            cam.transform.position = hp + new Vector3(9.5f, 5f, -12.5f);
+            float cd = preview != null ? 1.2f + .5f * Data.Hull(S.hk).scale : 1.6f;
+            cam.transform.position = hp + new Vector3(9.5f, 5f, -12.5f) * cd;
             cam.transform.LookAt(hp + new Vector3(0, 1.1f, 0));
             return;
         }

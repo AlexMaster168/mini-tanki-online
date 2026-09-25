@@ -49,7 +49,7 @@ public class Tank
     public Tank lockT;
     public float lockTime;
     public int ammo;
-    public float cdMax, freeze;
+    public float cdMax, freeze, iceT, iceCd;
     public int streak;
     public Vector2 hitFrom;
     public float hitT = -99f;

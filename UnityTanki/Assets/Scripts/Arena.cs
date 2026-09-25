@@ -111,7 +111,46 @@ public static class Arena
             blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20f,36f), V(20f,44f) },
             cps = new[] { V(23f,40f), V(97f,40f), V(60f,28f), V(60f,52f) },
             left = new Color(1f,0.45f,0.2f), right = new Color(0.3f,0.7f,1f), wall = new Color(0.22f,0.18f,0.15f), floorTint = new Color(1.05f,0.92f,0.85f) },
+        new MapDef {
+            name = "Равнина", desc = "Огромное открытое поле: редкие колонны, много места для манёвра и дальних дуэлей.",
+            quad = new[] { R(22,14,3,3), R(36,26,3,3), R(14,30,3,3), R(46,10,3,3) },
+            center = new[] { R(57,37,6,6) }, contQuad = NoRects, cont = NoRects,
+            poles = new[] { new[]{30f,22f}, new[]{90f,22f}, new[]{30f,58f}, new[]{90f,58f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60,20), V(60,60), V(10,40), V(110,40) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20,36), V(20,44) },
+            cps = new[] { V(23,40), V(97,40), V(60,22), V(60,58) },
+            left = new Color(.35f,1f,.5f), right = new Color(1f,.6f,.3f), wall = new Color(.2f,.3f,.18f), floorTint = new Color(.9f,1.05f,.85f) },
+        new MapDef {
+            name = "Оазис", desc = "Песчаная арена с оазисом в центре: широкие проходы вокруг и укрытия по краям.",
+            quad = new[] { R(20,12,6,2), R(34,22,2,6), R(14,26,3,3) },
+            center = new[] { R(50,32,8,2), R(62,32,8,2), R(50,46,8,2), R(62,46,8,2) }, contQuad = new[] { R(30,8,5,2.5f) }, cont = NoRects,
+            poles = new[] { new[]{30f,40f}, new[]{90f,40f}, new[]{60f,12f}, new[]{60f,68f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60,20), V(60,60), V(10,40), V(110,40) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20,36), V(20,44) },
+            cps = new[] { V(23,40), V(97,40), V(60,24), V(60,56) },
+            left = new Color(.3f,.9f,.85f), right = new Color(1f,.75f,.3f), wall = new Color(.32f,.27f,.18f), floorTint = new Color(1.05f,.95f,.75f) },
+        new MapDef {
+            name = "Кратеры", desc = "Каменные гребни кратеров рассыпаны по огромному полю: бои вокруг воронок и открытые прострелы.",
+            quad = new[] { R(18,16,10,2), R(18,16,2,8), R(38,8,6,2), R(40,28,2,8) },
+            center = new[] { R(54,30,12,2), R(54,48,12,2) }, contQuad = NoRects, cont = NoRects,
+            poles = new[] { new[]{30f,30f}, new[]{90f,30f}, new[]{30f,50f}, new[]{90f,50f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60,20), V(60,60), V(10,40), V(110,40) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20,36), V(20,44) },
+            cps = new[] { V(23,40), V(97,40), V(60,20), V(60,60) },
+            left = new Color(1f,.4f,.3f), right = new Color(.4f,.7f,1f), wall = new Color(.24f,.16f,.14f), floorTint = new Color(1.05f,.88f,.8f) },
+        new MapDef {
+            name = "Плато", desc = "Высокое плато с редкими блоками и длинными прострелами: простор для снайперов и рывков.",
+            quad = new[] { R(28,14,2,10), R(40,30,10,2), R(14,20,4,4) },
+            center = new[] { R(56,24,8,2), R(56,54,8,2) }, contQuad = new[] { R(24,28,4,2.5f) }, cont = NoRects,
+            poles = new[] { new[]{30f,40f}, new[]{90f,40f}, new[]{60f,14f}, new[]{60f,66f} },
+            dm = new[] { V(7.5f,7.5f), V(112.5f,7.5f), V(7.5f,72.5f), V(112.5f,72.5f), V(60,20), V(60,60), V(10,40), V(110,40) },
+            blue = new[] { V(7.5f,7.5f), V(7.5f,72.5f), V(20,36), V(20,44) },
+            cps = new[] { V(23,40), V(97,40), V(60,30), V(60,50) },
+            left = new Color(.6f,.8f,1f), right = new Color(.9f,.5f,1f), wall = new Color(.22f,.24f,.3f), floorTint = new Color(.92f,.97f,1.08f) },
     };
+
+    // индекс музыкальной темы / атмосферы: у новых карт свои настройки поверх восьми базовых тем
+    public static int MusicTheme(int map) { return map < 8 ? map : new[] { 3, 4, 7, 5 }[Mathf.Clamp(map - 8, 0, 3)]; }
 
     static void Mirror4(float[] q, int kind, float hgt)
     {

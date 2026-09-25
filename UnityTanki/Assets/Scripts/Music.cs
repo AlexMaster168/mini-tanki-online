@@ -166,7 +166,7 @@ public static class Music
     static AudioClip[] battleCache = new AudioClip[8];
     public static AudioClip GetBattle(int map)
     {
-        int k = ((map % 8) + 8) % 8;
+        int k = Arena.MusicTheme(Mathf.Max(0, map));
         if (battleCache[k] == null) battleCache[k] = BuildBattle(ThemeFor(k), "battle" + k);
         return battleCache[k];
     }

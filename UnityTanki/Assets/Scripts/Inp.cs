@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-public enum K { W, A, S, D, Up, Down, Left, Right, Space, Tab, Esc, M, N1, N2, N3, N4, N5, N6, N7, N8, N9, E, F }
+public enum K { W, A, S, D, Up, Down, Left, Right, Space, Tab, Esc, M, N1, N2, N3, N4, N5, N6, N7, N8, N9, E, F, Q, Z, X, C }
 
 // Обёртка над вводом: работает и со старым Input Manager, и с новым Input System.
 public static class Inp
@@ -35,6 +35,10 @@ public static class Inp
             case K.N9: return Key.Digit9;
             case K.E: return Key.E;
             case K.F: return Key.F;
+            case K.Q: return Key.Q;
+            case K.Z: return Key.Z;
+            case K.X: return Key.X;
+            case K.C: return Key.C;
             default: return Key.M;
         }
     }
@@ -70,6 +74,10 @@ public static class Inp
             case K.N9: return KeyCode.Alpha9;
             case K.E: return KeyCode.E;
             case K.F: return KeyCode.F;
+            case K.Q: return KeyCode.Q;
+            case K.Z: return KeyCode.Z;
+            case K.X: return KeyCode.X;
+            case K.C: return KeyCode.C;
             default: return KeyCode.M;
         }
     }
