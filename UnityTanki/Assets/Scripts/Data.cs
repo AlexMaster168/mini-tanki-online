@@ -66,13 +66,13 @@ public static class Data
 {
     public static readonly HullDef[] Hulls = new HullDef[]
     {
-        new HullDef{ id="wasp", scale=.8f, name="Васп", desc="Самый быстрый и самый хрупкий. Бьёт и исчезает", hp=800, spd=15f, turn=3.2f, r=1.3f, len=2.7f, wid=2.1f, stA=1, stS=5, stM=5, sup="БОМБА", supDesc="Кладёт бомбу: через 4 с взрыв на 13 м и до 900 урона врагам вокруг. Успей отъехать!", supCol=M.Hex("#e6f0ff") },
-        new HullDef{ id="hornet", scale=.9f, name="Хорнет", desc="Быстрый и юркий, но хрупкий", hp=1000, spd=13.5f, turn=2.9f, r=1.45f, len=3.0f, wid=2.3f, stA=1, stS=5, stM=5, sup="РАЗВЕДКА", supDesc="14 с: команда видит всех врагов сквозь стены, а твой урон игнорирует их щиты и защиту.", supCol=M.Hex("#ffb020") },
-        new HullDef{ id="hunter", scale=1f, name="Хантер", desc="Золотая середина", hp=1300, spd=11.75f, turn=2.5f, r=1.55f, len=3.3f, wid=2.5f, stA=3, stS=3, stM=3, sup="ЭМИ", supDesc="Импульс на 18 м: враги замирают на 3 с, теряют расходники на 8 с, роняют флаг, бомбы Васпа отключаются.", supCol=M.Hex("#56ff6a") },
-        new HullDef{ id="viking", scale=1.08f, name="Викинг", desc="Крепкий средняк", hp=1650, spd=10.25f, turn=2.2f, r=1.7f, len=3.6f, wid=2.7f, stA=4, stS=2, stM=3, sup="ЯРОСТЬ", supDesc="14 с: скорострельность x2.5, лучевое оружие бьёт в 2 раза сильнее.", supCol=M.Hex("#ff4a3a") },
-        new HullDef{ id="dictator", scale=1.18f, name="Диктатор", desc="Командир: чинит и защищает своих", hp=1850, spd=9f, turn=2.0f, r=1.8f, len=3.8f, wid=2.9f, stA=4, stS=2, stM=2, sup="КОМАНДИР", supDesc="Включает тебе все расходники и лечит на 50%, заряжает суперы союзников рядом, замораживает врагов на 14 м.", supCol=M.Hex("#ffd84d") },
-        new HullDef{ id="mammoth", scale=1.3f, name="Мамонт", desc="Танк-крепость, но медленный", hp=2200, spd=7.5f, turn=1.7f, r=1.9f, len=4.0f, wid=3.1f, stA=5, stS=1, stM=1, sup="ИММУНИТЕТ", supDesc="14 с: иммунитет ко всем эффектам (огонь, заморозка, оглушение), снимает уже наложенные.", supCol=M.Hex("#7fd0ff") },
-        new HullDef{ id="titan", scale=1.45f, name="Титан", desc="Ходячая крепость: почти не пробить, зато очень медленный", hp=2600, spd=6.5f, turn=1.5f, r=2.0f, len=4.2f, wid=3.3f, stA=5, stS=1, stM=1, sup="КУПОЛ", supDesc="14 с: защитное поле 12 м, все свои внутри получают на 60% меньше урона.", supCol=M.Hex("#b0b8c8") },
+        new HullDef{ id="wasp", scale=.8f, name="Васп", desc="Самый быстрый и самый хрупкий. Бьёт и исчезает", hp=800, spd=15f, turn=3.2f, r=1.3f, len=2.7f, wid=2.1f, stA=1, stS=5, stM=5, sup="БОМБА", supDesc="Кладёт бомбу: через 4 с взрыв на 16 м, до 1300 урона. ЭМИ бомбу не отключает.", supCol=M.Hex("#e6f0ff") },
+        new HullDef{ id="hornet", scale=.9f, name="Хорнет", desc="Быстрый и юркий, но хрупкий", hp=1000, spd=13.5f, turn=2.9f, r=1.45f, len=3.0f, wid=2.3f, stA=1, stS=5, stM=5, sup="РАЗВЕДКА", supDesc="16 с: разведка сквозь стены, пробитие защиты и ускорение. Не прерывается.", supCol=M.Hex("#ffb020") },
+        new HullDef{ id="hunter", scale=1f, name="Хантер", desc="Золотая середина", hp=1300, spd=11.75f, turn=2.5f, r=1.55f, len=3.3f, wid=2.5f, stA=3, stS=3, stM=3, sup="ЭМИ", supDesc="ЭМИ на 22 м: оглушение 4 с, блок расходников 8 с. Активные овердрайвы защищены.", supCol=M.Hex("#56ff6a") },
+        new HullDef{ id="viking", scale=1.08f, name="Викинг", desc="Крепкий средняк", hp=1650, spd=10.25f, turn=2.2f, r=1.7f, len=3.6f, wid=2.7f, stA=4, stS=2, stM=3, sup="ЯРОСТЬ", supDesc="16 с: скорострельность x2.5, лучи x2. ЭМИ и заморозка не сбивают ярость.", supCol=M.Hex("#ff4a3a") },
+        new HullDef{ id="dictator", scale=1.18f, name="Диктатор", desc="Командир: чинит и защищает своих", hp=1850, spd=9f, turn=2.0f, r=1.8f, len=3.8f, wid=2.9f, stA=4, stS=2, stM=2, sup="КОМАНДИР", supDesc="32 с защиты от эффектов. Расходники, лечение, +65% заряда и ремонт союзникам.", supCol=M.Hex("#ffd84d") },
+        new HullDef{ id="mammoth", scale=1.3f, name="Мамонт", desc="Танк-крепость, но медленный", hp=2200, spd=7.5f, turn=1.7f, r=1.9f, len=4.0f, wid=3.1f, stA=5, stS=1, stM=1, sup="ИММУНИТЕТ", supDesc="16 с: иммунитет к эффектам, ускорение и ремонт 1.5% HP/с. Не прерывается.", supCol=M.Hex("#7fd0ff") },
+        new HullDef{ id="titan", scale=1.45f, name="Титан", desc="Ходячая крепость: почти не пробить, зато очень медленный", hp=2600, spd=6.5f, turn=1.5f, r=2.0f, len=4.2f, wid=3.3f, stA=5, stS=1, stM=1, sup="КУПОЛ", supDesc="16 с: купол 12 м, урон своим -60%. Ремонт до 600 HP. Не прерывается.", supCol=M.Hex("#b0b8c8") },
     };
 
     public static readonly string[] NadeNames = { "Медик", "Осколочная", "Мортира", "Мина", "Крио" };
@@ -91,14 +91,17 @@ public static class Data
     public static readonly string[] DroneNames = { "Без дрона", "Механик", "Бустер", "Защитник", "Кризис", "Мститель" };
     public static readonly string[] DroneDesc = { "Летающий помощник не выбран.", "Чинит корпус: +1.2% HP в секунду.", "Усиливает твой урон на 15%.", "Снижает получаемый урон на 12%.", "Ускоряет танк на 10%.", "Сам стреляет по ближайшему врагу в радиусе 26 м: 38 урона раз в 1.3 с." };
     public static readonly Color[] DroneCols = { Color.white, M.Hex("#56ff6a"), M.Hex("#ff6a3a"), M.Hex("#4aa8ff"), M.Hex("#ffd21f"), M.Hex("#ff3fd0") };
-    public static readonly string[] AugNames = { "Нет", "Оглушение", "Вампиризм", "Тяжёлый заряд", "Скорострел", "Поджог", "Заморозка", "Тройной удар", "Берсерк", "Разрыв брони", "Цепь молний", "Казнь", "Жатва" };
+    public static readonly string[] AugNames = { "Нет", "Оглушение", "Вампиризм", "Тяжёлый заряд", "Скорострел", "Поджог", "Заморозка", "Тройной удар", "Берсерк", "Разрыв брони", "Цепь молний", "Казнь", "Жатва", "Ледозаряд", "Напалм", "Медзаряд" };
     public static readonly string[] AugDesc = { "Орудие без доработок.", "10% шанс оглушить цель на 1 с при попадании (не лучами).", "Лечит тебя на 12% от нанесённого урона.", "Урон +20%, но перезарядка на 15% дольше.", "Перезарядка на 20% быстрее, но урон -10%.", "Попадание поджигает цель на 2.5 с (не лучами).", "Попадание замедляет цель на 1 с (не лучами).",
         "ИМБА: каждое 3-е попадание наносит ТРОЙНОЙ урон (не лучами).",
         "ИМБА: урон +60% и перезарядка на 30% быстрее. Без минусов.",
         "ИМБА: выстрелы игнорируют броню, купол, щиты и защитные модули.",
         "ИМБА: попадание бьёт ещё 2 врагов рядом (14 м) на 50% урона.",
         "ИМБА: цель с HP ниже 25% добивается сразу (кроме Джаггера).",
-        "ИМБА: урон +25% и вампиризм 35% от нанесённого урона." };
+        "ИМБА: урон +25% и вампиризм 35% от нанесённого урона.",
+        "Попадание замораживает на 1.5 с; повторная заморозка через 7 с.",
+        "Попадание поджигает на 5 с: 20 урона/с. Работает и на Громе.",
+        "Попадание лечит тебя и своих рядом с целью; откат эффекта 2 с." };
 
     // Джаггернаут: гигантский корпус и тяжёлая взрывная пушка (в списки выбора не входит)
     public static readonly HullDef JuggHull = new HullDef{ id="titan", scale=1.6f, name="Джаггернаут", desc="", hp=20000, spd=8.5f, turn=1.8f, r=2.1f, len=4.6f, wid=3.6f, stA=5, stS=1, stM=1, sup="ПОЛНАЯ ХИЛКА", supDesc="Мгновенно лечит джагера до полного HP.", supCol=M.Hex("#ff3030") };
@@ -127,8 +130,8 @@ public static class Data
             dmg=1750, cd=3.0f, charge=1.1f, col=M.Hex("#3d7bff"), ideal=35, range=75, bLen=3.0f, bW=.3f, tip=true, stD=5, stR=1, stG=5 },
         new WeaponDef{ id="shaft", name="Шафт", desc="Снайпер. Зажми ЛКМ/ПКМ — прицельный режим с зумом. При полном заряде убивает любой танк с одного попадания, но надо точно навестись: быстрый тычок слабый и неточный.", type=WType.Shaft,
             dmgMin=200, dmgMax=2400, cd=.3f, chargeT=1.1f, col=M.Hex("#ffffff"), ideal=40, range=75, bLen=3.6f, bW=.26f, tip=true, stD=5, stR=1, stG=5 },
-        new WeaponDef{ id="hammer", name="Хаммер", desc="Дробовик: магазин на 8 патронов. ПКМ — усиленная пуля (2 патрона, 170 урона, бьёт далеко). Вблизи убивает за секунду.", type=WType.Proj,
-            mag=8, reload=2.2f, dmg=19, cd=.42f, spd=74, life=.3f, pr=.22f, col=M.Hex("#d9a25a"), pellets=8, shape=1, spread=.26f, ideal=10, range=20, bLen=1.8f, bW=.9f, tip=true, stD=5, stR=2, stG=1 },
+        new WeaponDef{ id="hammer", name="Молот", desc="Дробовик: магазин на 6 выстрелов, затем перезарядка. ПКМ — усиленная пуля за 2 патрона. На близкой дистанции попадает вся дробь.", type=WType.Proj,
+            mag=6, reload=2.2f, dmg=19, cd=.42f, spd=74, life=.3f, pr=.22f, col=M.Hex("#d9a25a"), pellets=8, shape=1, spread=.26f, ideal=10, range=20, bLen=1.8f, bW=.9f, tip=true, stD=5, stR=2, stG=1 },
         new WeaponDef{ id="tsunami", name="Цунами", desc="Два ствола за раз: один заряд летит точно в цель, второй — неуправляемый, виляет змейкой и уходит в сторону. Мощный ближний бой.", type=WType.Proj,
             dmg=34, cd=.24f, spd=46, life=.6f, pr=.38f, col=M.Hex("#00e5c3"), shape=1, pellets=2, wild=true, spread=.015f, ideal=15, range=27, bLen=2.2f, bW=.32f, barrels=2, stD=4, stR=4, stG=2 },
         new WeaponDef{ id="striker", name="Страйкер", desc="Наведи прицел на врага и дождись захвата цели — залп из 4 самонаводящихся ракет сам догонит её.", type=WType.Missile,

@@ -124,7 +124,7 @@ public partial class Game
         Txt(lx + 14, y, lw - 28, 22, "УСТРОЙСТВО  —  " + Data.AugDesc[S.aug], 14, Gray);
         for (int i = 0; i < Data.AugNames.Length; i++)
             if (Btn(new Rect(lx + 14 + (i % 7) * 108, y + 26 + (i / 7) * 44, 102, 38), Data.AugNames[i], S.aug == i, 12)) S.aug = i;
-        y += 124;
+        y += 26 + Mathf.CeilToInt(Data.AugNames.Length / 7f) * 44 + 10;
         var ps = ParseProt(S.prot);
         Txt(lx + 14, y, lw - 28, 22, "ЗАЩИТНЫЕ МОДУЛИ  —  -30% урона от выбранных орудий (выбрано " + ps.Count + " из 3)", 14, Gray);
         for (int i = 0; i < Data.Weapons.Length; i++)
@@ -543,7 +543,7 @@ public partial class Game
             Box(new Rect(x0, y0, 120, 80), Panel);
             Box(new Rect(x0, y0, 120, 3), rdy ? sc : new Color(sc.r, sc.g, sc.b, .3f));
             Txt(x0 - 10, y0 + 6, 140, 24, p.h.sup, 15, rdy ? sc : Gray, TextAnchor.MiddleCenter);
-            Txt(x0, y0 + 32, 120, 22, rdy ? "ГОТОВО" : Mathf.RoundToInt(p.sup * 100f) + "%", 18, rdy ? Color.white : Gray, TextAnchor.MiddleCenter);
+            Txt(x0, y0 + 32, 120, 22, p.overdriveT > 0 ? "АКТИВЕН " + Mathf.CeilToInt(p.overdriveT) : rdy ? "ГОТОВО" : Mathf.RoundToInt(p.sup * 100f) + "%", 16, p.overdriveT > 0 ? sc : rdy ? Color.white : Gray, TextAnchor.MiddleCenter);
             Txt(x0, y0 + 56, 120, 20, "[E]", 14, Orange, TextAnchor.MiddleCenter);
             Box(new Rect(x0, y0 + 77, 120f * p.sup, 3), sc);
             if (p.w.type == WType.Tesla)

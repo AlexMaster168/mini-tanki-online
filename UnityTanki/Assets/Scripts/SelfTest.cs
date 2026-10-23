@@ -20,6 +20,12 @@ public partial class Game
     {
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uiaudit") >= 0 || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-shots") >= 0) Application.runInBackground = true;
         var args = System.Environment.GetCommandLineArgs();
+        if (System.Array.IndexOf(args, "-weaponcheck") >= 0)
+        {
+            selfTest = true;
+            StartCoroutine(CheckWeaponDevices());
+            return;
+        }
         bool st1 = System.Array.IndexOf(args, "-selftest") >= 0, st2 = System.Array.IndexOf(args, "-uiaudit") >= 0;
         if (System.Array.IndexOf(args, "-shots") >= 0)
         {
@@ -63,11 +69,11 @@ public partial class Game
     {
         System.IO.Directory.CreateDirectory(dir);
         yield return Frames(5);
-        S.wk = "rail"; S.hk = "titan"; S.mode = GameMode.TDM; S.map = 0; S.paint = 0; S.skin = 0; S.drone = 0; S.aug = 0;
+        S.wk = "hammer"; S.hk = "titan"; S.mode = GameMode.TDM; S.map = 0; S.paint = 0; S.skin = 0; S.drone = 0; S.aug = 0;
         EnterLobby();
         yield return new WaitForSecondsRealtime(2.5f);
         yield return Snap(dir, "lobby");
-        S.paint = 10; S.skin = 2; S.drone = 2; S.aug = 8; S.hk = "viking"; RebuildPreview(); garage = true;
+        S.paint = 10; S.skin = 2; S.drone = 2; S.aug = 15; S.hk = "viking"; RebuildPreview(); garage = true;
         yield return new WaitForSecondsRealtime(1.5f);
         yield return Snap(dir, "garage");
         garage = false; S.paint = 0; S.skin = 0; S.drone = 0; S.aug = 0;
@@ -86,6 +92,7 @@ public partial class Game
             new object[] { 10, GameMode.CP, "striker", "mammoth", "battle-craters", 14f },
             new object[] { 11, GameMode.ELIM, "freeze", "dictator", "battle-plateau", 14f },
             new object[] { 9, GameMode.SLEDGE, "sledge", "wasp", "battle-oasis", 12f },
+            new object[] { 0, GameMode.TDM, "hammer", "hunter", "battle-molot", 14f },
         };
         foreach (var c in cfg)
         {
@@ -93,7 +100,7 @@ public partial class Game
             S.FixLimit(); S.limit = Settings.Limits(S.mode)[0];
             StartMatch();
             player.ai = new Bot { idx = 50, role = "atk", D = Data.Diffs[1] };
-            float t0 = Time.realtimeSinceStartup, wait = (float)c[5];
+            float t0 = Time.realtimeSinceStartup, wait = Mathf.Min(8f, (float)c[5]);
             while ((Time.realtimeSinceStartup - t0 < wait || !player.alive) && Time.realtimeSinceStartup - t0 < wait + 25f)
             {
                 camYaw = Mathf.LerpAngle(camYaw * Mathf.Rad2Deg, player.tur * Mathf.Rad2Deg, .08f) * Mathf.Deg2Rad;
@@ -144,6 +151,56 @@ public partial class Game
     }
 
     int CountDbg(string key) { int n = 0; foreach (var d in dbg) if (d.Contains(key)) n++; return n; }
+
+    IEnumerator CheckWeaponDevices()
+    {
+        yield return null;
+        var report = new StringBuilder();
+        int failures = 0;
+        System.Action<bool, string> check = (ok, name) => { report.AppendLine((ok ? "PASS " : "FAIL ") + name); if (!ok) failures++; };
+        S.mode = GameMode.TDM; S.wk = "thunder"; S.hk = "hunter"; S.bots = 9; S.FixLimit();
+        StartMatch();
+        var source = player;
+        var target = tanks.Find(t => Enemy(source, t));
+        source.fxInv = target.fxInv = 0; source.ai = null; source.drone = target.drone = 0;
+        source.fxDD = 0; target.fxArmor = 0; target.over = 0; target.prot = null;
+        source.aug = 13; target.iceCd = 0;
+        Hurt(target, 10f, source);
+        check(target.iceT == 1.5f && target.iceCd == 7f && target.freeze <= 1f, "Thunder freezes temporarily");
+        target.iceT = .4f; Hurt(target, 10f, source);
+        check(target.iceT == .4f, "Repeated hits do not extend freeze during immunity");
+        source.aug = 14; Hurt(target, 10f, source);
+        check(target.fxBurn == 5f && target.burnOwner == source, "Thunder applies napalm");
+        target.fxImm = 1f; target.fxBurn = 0; Hurt(target, 10f, source);
+        check(target.fxBurn == 0, "Napalm respects status immunity");
+        target.fxImm = 0; source.aug = 15; source.hp = 100f; source.medChargeReady = 0;
+        var ally = tanks.Find(t => t != source && !Enemy(source, t));
+        ally.pos = target.pos; ally.hp = 100f;
+        Hurt(target, 10f, source);
+        check(source.hp > 100f && ally.hp > 100f, "Medical charge heals shooter and nearby ally");
+        float healed = source.hp; Hurt(target, 10f, source);
+        check(source.hp == healed, "Medical charge cooldown blocks multi-pellet healing");
+        source.aug = 0; SetWeapon(source, Data.Weapon("hammer")); source.inAlt = false; source.inFire = true;
+        for (int i = 0; i < 6; i++) { source.cd = 0; UpdWeapon(source, .01f); if (i < 5) check(source.ammo == 5 - i, "Molot magazine shot " + (i + 1)); }
+        check(source.w.mag == 6 && source.cd == source.w.reload, "Molot reloads after six shots");
+        source.aug = 0; source.h = Data.Hull("viking"); source.sup = 1f;
+        source.stun = 2f; source.freeze = 1f; source.iceT = 2f;
+        UseSuper(source);
+        check(source.overdriveT == 16f && source.fxRage == 16f && source.stun == 0 && source.iceT == 0, "Overdrive activates and clears control effects");
+        target.h = Data.Hull("hunter"); target.sup = 1f; target.pos = source.pos;
+        UseSuper(target);
+        check(source.fxRage == 16f && source.stun == 0 && source.supLock == 0, "EMP cannot cancel active overdrive");
+        source.sup = 1f; UseSuper(source);
+        check(source.sup == 1f, "Active overdrive cannot consume another charge");
+        source.hp = source.maxhp; float beforeHit = source.hp; source.fxInv = 0;
+        target.aug = 0; Hurt(source, 10f, target);
+        check(source.hp < beforeHit, "Uninterruptible overdrive still takes damage");
+        UpdateOverdrive(source, 17f);
+        check(source.overdriveT == 0, "Uninterruptible period expires");
+        report.AppendLine("Failures: " + failures);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../weaponcheck.txt"), report.ToString());
+        Application.Quit(failures == 0 ? 0 : 1);
+    }
 
     IEnumerator RunSelfTest()
     {

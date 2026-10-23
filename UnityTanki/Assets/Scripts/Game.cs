@@ -531,6 +531,7 @@ public partial class Game : MonoBehaviour
 
     void Spawn(Tank t)
     {
+        t.overdriveT = 0;
         var list = SpawnList(t);
         Vector2 best = list[0]; float bd = -1f;
         foreach (var s in list)
@@ -683,6 +684,7 @@ public partial class Game : MonoBehaviour
             if (t.freeze >= .97f && t.iceT <= 0 && t.iceCd <= 0) { t.iceT = 2f; t.iceCd = 7f; }
             t.iceT = Mathf.Max(0, t.iceT - dt); t.iceCd = Mathf.Max(0, t.iceCd - dt);
             if (t.iceT > 0 && t.freeze < .6f) t.freeze = .6f;
+            UpdateOverdrive(t, dt);
             if (t.h == Data.JuggHull) t.fxImm = 1f;   // джагер не горит и не замерзает
             if (t.fxImm > 0) { t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.iceT = 0; t.stun = 0; }
             if (t.fxBurn > 0)
@@ -776,6 +778,7 @@ public partial class Game : MonoBehaviour
     // ================= движение =================
     void MoveTank(Tank t, float dt)
     {
+        UpdateOverdrive(t, 0f);
         var h = t.h;
         float sm = 1f;
         if (t.fxSpeed > 0) sm *= 1.5f;
@@ -946,6 +949,34 @@ public partial class Game : MonoBehaviour
         t.hp -= amt;
         if (att != null && att != t)
         {
+            // Отдельные эффекты новых устройств: периодический ожог их не запускает.
+            if (!cont)
+            {
+                if (att.aug == 13 && t.fxImm <= 0 && t.h != Data.JuggHull && t.iceCd <= 0)
+                {
+                    t.freeze = 1f; t.fxSlow = Mathf.Max(t.fxSlow, 2.5f);
+                    t.iceT = 1.5f; t.iceCd = 7f;
+                    Fx.I.Burst(M.V3(t.pos, 1.5f), 10, new Color(.55f, .85f, 1f), 7f, .5f, .3f);
+                }
+                if (att.aug == 14 && t.fxImm <= 0 && t.h != Data.JuggHull)
+                {
+                    t.fxBurn = Mathf.Max(t.fxBurn, 5f); t.burnOwner = att;
+                    Fx.I.Burst(M.V3(t.pos, 1.5f), 8, new Color(1f, .4f, .1f), 7f, .4f, .3f);
+                }
+                if (att.aug == 15 && att.alive && time >= att.medChargeReady)
+                {
+                    att.medChargeReady = time + 2f;
+                    foreach (var ally in tanks)
+                    {
+                        if (!ally.alive || (ally != att && Enemy(att, ally))) continue;
+                        if (ally != att && (ally.pos - t.pos).magnitude > 10f) continue;
+                        float heal = Heal(ally, .1f, 180f);
+                        ally.hp = Mathf.Min(ally.maxhp, ally.hp + heal);
+                        Fx.I.Burst(M.V3(ally.pos, 1.5f), 8, Data.PUCol[0], 6f, .4f, .25f);
+                    }
+                    Fx.I.Ring3(M.V3(t.pos), 10f, .45f, Data.PUCol[0]);
+                }
+            }
             if (att.aug == 2) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .12f);
             else if (att.aug == 12) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .35f);
             if (att.aug == 11 && !cont && t.hp > 0 && t.hp < t.maxhp * .25f && t.h != Data.JuggHull)
@@ -981,6 +1012,7 @@ public partial class Game : MonoBehaviour
 
     void Kill(Tank t, Tank att)
     {
+        t.overdriveT = 0;
         if (t == player) System.Array.Clear(invCd, 0, 10);   // после смерти расходники откатываются сразу
         t.alive = false; t.deaths++; t.respT = 3f; t.killer = att; t.beamT = null; t.charge = 0; t.rc = 0; t.firing = false;
         DropFlags(t);
@@ -2349,41 +2381,55 @@ public partial class Game : MonoBehaviour
             {
                 if (!o.alive || bm.owner == null || !Enemy(bm.owner, o)) continue;
                 float d = (o.pos - bm.pos).magnitude - o.R;
-                if (d > 13f) continue;
-                Hurt(o, 900f * (1f - Mathf.Clamp01(d / 13f) * .6f), bm.owner);
+                if (d > 16f) continue;
+                Hurt(o, 1300f * (1f - Mathf.Clamp01(d / 16f) * .6f), bm.owner);
                 Vector2 kb = o.pos - bm.pos; float km = kb.magnitude;
                 if (km > .01f) { Shove(o, kb / km * 8f * (1f - Mathf.Clamp01(d / 13f))); }
             }
-            Explosion(bm.pos, 9f, new Color(1f, .35f, .1f));
+            Explosion(bm.pos, 12f, new Color(1f, .35f, .1f));
             if (bm.vis != null) Destroy(bm.vis.gameObject);
             bombs.RemoveAt(i);
+        }
+    }
+
+    void UpdateOverdrive(Tank t, float dt)
+    {
+        t.overdriveT = Mathf.Max(0, t.overdriveT - dt);
+        if (t.overdriveT <= 0) return;
+        t.fxImm = Mathf.Max(t.fxImm, t.overdriveT);
+        t.stun = t.iceT = t.freeze = t.fxSlow = t.fxBurn = t.supLock = 0;
+        if (t.h.id == "mammoth")
+        {
+            t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .015f * dt);
+            t.fxSpeed = Mathf.Max(t.fxSpeed, t.overdriveT);
         }
     }
 
     // суперспособность корпуса (клавиша E)
     public void UseSuper(Tank t)
     {
-        if (t == null || !t.alive || ended || t.sup < 1f) return;
+        if (t == null || !t.alive || ended || t.sup < 1f || t.overdriveT > 0) return;
         t.sup = 0;
+        t.overdriveT = t.h == Data.JuggHull ? 3f : t.h.id == "wasp" ? 5f : t.h.id == "hunter" ? 6f : t.h.id == "dictator" ? 32f : 16f;
+        UpdateOverdrive(t, 0f);
         Color c = t.h.supCol;
         switch (t.h.id)
         {
             case "hornet":
-                { int ri = t.team >= 0 ? t.team : (t == player ? 2 : -1); if (ri >= 0) reveal[ri] = 14f; }
-                t.fxPierce = 14f;
+                { int ri = t.team >= 0 ? t.team : (t == player ? 2 : -1); if (ri >= 0) reveal[ri] = 16f; }
+                t.fxPierce = 16f; t.fxSpeed = Mathf.Max(t.fxSpeed, 16f);
                 break;
             case "hunter":
                 foreach (var o in tanks)
                 {
-                    if (!o.alive || !Enemy(t, o) || (o.pos - t.pos).magnitude > 18f) continue;
-                    o.stun = 3f; o.supLock = 8f; o.fxDD = o.fxArmor = o.fxSpeed = 0; DropFlags(o);
+                    if (!o.alive || !Enemy(t, o) || (o.pos - t.pos).magnitude > 22f || o.overdriveT > 0 || o.fxImm > 0 || o.h == Data.JuggHull) continue;
+                    o.stun = 4f; o.supLock = 8f; o.fxDD = o.fxArmor = o.fxSpeed = 0; DropFlags(o);
                     Fx.I.Burst(M.V3(o.pos, 1.5f), 12, c, 9f, .5f, .35f);
                 }
-                for (int i = bombs.Count - 1; i >= 0; i--)
-                    if (bombs[i].owner != null && Enemy(t, bombs[i].owner) && (bombs[i].pos - t.pos).magnitude < 18f) { if (bombs[i].vis != null) Destroy(bombs[i].vis.gameObject); bombs.RemoveAt(i); }
-                Fx.I.Ring3(M.V3(t.pos), 18f, .7f, c); shake = Mathf.Max(shake, 4f);
+                // Уже поставленная бомба Васпа завершает запал даже после ЭМИ.
+                Fx.I.Ring3(M.V3(t.pos), 22f, .7f, c); shake = Mathf.Max(shake, 4f);
                 break;
-            case "viking": t.fxRage = 14f; break;
+            case "viking": t.fxRage = 16f; break;
             case "wasp":
                 {
                     var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -2400,16 +2446,16 @@ public partial class Game : MonoBehaviour
                 {
                     if (!o.alive || o == t) continue;
                     float d = (o.pos - t.pos).magnitude;
-                    if (!Enemy(t, o) && d < 25f) { o.sup = Mathf.Min(1f, o.sup + .5f); Fx.I.Burst(M.V3(o.pos, 1.5f), 10, c, 8f, .5f, .3f); }
-                    else if (Enemy(t, o) && d < 14f) { o.freeze = 1f; o.fxSlow = 3f; Fx.I.Burst(M.V3(o.pos, 1.5f), 12, new Color(.7f, .9f, 1f), 8f, .5f, .35f); }
+                    if (!Enemy(t, o) && d < 25f) { o.sup = Mathf.Min(1f, o.sup + .65f); o.hp = Mathf.Min(o.maxhp, o.hp + Heal(o, .25f, 400f)); Fx.I.Burst(M.V3(o.pos, 1.5f), 10, c, 8f, .5f, .3f); }
+                    else if (Enemy(t, o) && d < 14f && o.fxImm <= 0 && o.overdriveT <= 0 && o.h != Data.JuggHull) { o.freeze = 1f; o.fxSlow = 3f; Fx.I.Burst(M.V3(o.pos, 1.5f), 12, new Color(.7f, .9f, 1f), 8f, .5f, .35f); }
                 }
                 Fx.I.Ring3(M.V3(t.pos), 14f, .7f, c);
                 break;
             case "titan":
                 if (t.h == Data.JuggHull) { t.hp = t.maxhp; Fx.I.Ring3(M.V3(t.pos), 10f, .9f, c); break; }   // джагер: полная хилка
-                t.domeT = 14f; Fx.I.Ring3(M.V3(t.pos), 12f, .9f, c); break;
+                t.domeT = 16f; t.hp = Mathf.Min(t.maxhp, t.hp + Heal(t, .3f, 600f)); Fx.I.Ring3(M.V3(t.pos), 12f, .9f, c); break;
             default:   // мамонт: иммунитет к эффектам
-                t.fxImm = 14f; t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0;
+                t.fxImm = 16f; t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0;
                 Fx.I.Ring3(M.V3(t.pos), 6f, .7f, c);
                 break;
         }

@@ -28,6 +28,8 @@ public class Tank
     public float cd, charge, rc, spin, recoil, tickT;
     public int alt;
     public int shots, lvl, skin, drone, aug, augCnt;
+    public float medChargeReady;
+    public float overdriveT;
     public System.Collections.Generic.HashSet<string> prot;
     public Transform droneTr; public float droneT;
     float pSpd, pHull, pitch, roll, spinAng;
