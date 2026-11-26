@@ -93,6 +93,12 @@ public partial class Game
             new object[] { 11, GameMode.ELIM, "freeze", "dictator", "battle-plateau", 14f },
             new object[] { 9, GameMode.SLEDGE, "sledge", "wasp", "battle-oasis", 12f },
             new object[] { 0, GameMode.TDM, "hammer", "hunter", "battle-molot", 14f },
+            new object[] { 12, GameMode.DEMON, "plasma", "paladin", "battle-demon", 14f },
+            new object[] { 15, GameMode.BR, "laser", "griffin", "battle-br", 20f },
+            new object[] { 17, GameMode.INFECT, "harpoon", "crusher", "battle-infect", 14f },
+            new object[] { 13, GameMode.TAGS, "swarm", "ares", "battle-port", 14f },
+            new object[] { 16, GameMode.VIP, "scorpion", "hopper", "battle-space", 14f },
+            new object[] { 14, GameMode.CTF, "gauss", "griffin", "battle-ruins", 14f },
         };
         foreach (var c in cfg)
         {
@@ -158,7 +164,7 @@ public partial class Game
         var report = new StringBuilder();
         int failures = 0;
         System.Action<bool, string> check = (ok, name) => { report.AppendLine((ok ? "PASS " : "FAIL ") + name); if (!ok) failures++; };
-        S.mode = GameMode.TDM; S.wk = "thunder"; S.hk = "hunter"; S.bots = 9; S.FixLimit();
+        S.mode = GameMode.TDM; S.map = 8; S.wk = "thunder"; S.hk = "hunter"; S.bots = 9; S.FixLimit();
         StartMatch();
         var source = player;
         var target = tanks.Find(t => Enemy(source, t));
@@ -186,10 +192,10 @@ public partial class Game
         source.aug = 0; source.h = Data.Hull("viking"); source.sup = 1f;
         source.stun = 2f; source.freeze = 1f; source.iceT = 2f;
         UseSuper(source);
-        check(source.overdriveT == 16f && source.fxRage == 16f && source.stun == 0 && source.iceT == 0, "Overdrive activates and clears control effects");
+        check(source.overdriveT == 12f && source.fxRage == 12f && source.stun == 0 && source.iceT == 0, "Overdrive activates and clears control effects");
         target.h = Data.Hull("hunter"); target.sup = 1f; target.pos = source.pos;
         UseSuper(target);
-        check(source.fxRage == 16f && source.stun == 0 && source.supLock == 0, "EMP cannot cancel active overdrive");
+        check(source.fxRage == 12f && source.stun == 0 && source.supLock == 0, "EMP cannot cancel active overdrive");
         source.sup = 1f; UseSuper(source);
         check(source.sup == 1f, "Active overdrive cannot consume another charge");
         source.hp = source.maxhp; float beforeHit = source.hp; source.fxInv = 0;
@@ -197,6 +203,65 @@ public partial class Game
         check(source.hp < beforeHit, "Uninterruptible overdrive still takes damage");
         UpdateOverdrive(source, 17f);
         check(source.overdriveT == 0, "Uninterruptible period expires");
+
+        // ---- новые механики ----
+        foreach (var t in tanks) if (t != source && t != target) { t.alive = false; t.respT = 999f; }
+        target.alive = true; target.h = Data.Hull("hunter"); target.maxhp = target.hp = 5000f; target.fxInv = 0; target.overdriveT = 0; target.fxImm = 0; target.prot = null; target.drone = 0; target.aug = 0; target.ai = null;
+        source.fxRage = 0; source.fxPierce = 0; source.stealthT = 0; source.aug = 0; source.drone = 0;
+        Vector2 c0 = new Vector2(Arena.W / 2f, Arena.H / 2f);
+        source.pos = new Vector2(30f, 40f); source.hull = source.tur = 0f;
+        target.pos = source.pos + new Vector2(0, 14f); target.vel = Vector2.zero;
+        // Паладин: щит ловит снаряд
+        source.h = Data.Hull("paladin"); source.sup = 1f; source.overdriveT = 0; target.tur = M.AngTo(target.pos, source.pos);
+        source.tur = M.AngTo(source.pos, target.pos);
+        UseSuper(source);
+        check(shields.Count == 1, "Paladin shield spawns");
+        SetWeapon(target, Data.Weapon("smoky")); target.tur = M.AngTo(target.pos, source.pos); target.cd = 0;
+        float shp = shields.Count > 0 ? shields[0].hp : 0f, srcHp = source.hp; source.fxInv = 0;
+        Shoot(target);
+        for (int i = 0; i < 30; i++) UpdProjs(.02f);
+        check(shields.Count > 0 && shields[0].hp < shp && source.hp == srcHp, "Paladin shield absorbs projectile");
+        for (int i = shields.Count - 1; i >= 0; i--) { if (shields[i].vis != null) Destroy(shields[i].vis.gameObject); shields.RemoveAt(i); }
+        source.overdriveT = 0;
+        // Плазмаган: полный заряд сильнее
+        SetWeapon(source, Data.Weapon("plasma")); source.cd = 0; source.charge = 0; source.tur = M.AngTo(source.pos, target.pos);
+        for (int i = 0; i < 80; i++) PlasmaTick(source, .02f, true);
+        PlasmaTick(source, .02f, false);
+        check(projs.Count > 0 && projs[projs.Count - 1].dmg >= 500f && projs[projs.Count - 1].splashR > 6f, "Plasma full charge: big damage and radius");
+        foreach (var pp in projs) FreeBall(pp.vis); projs.Clear();
+        // Лазер: урон растёт на одной цели
+        SetWeapon(source, Data.Weapon("laser")); source.tur = M.AngTo(source.pos, target.pos);
+        target.hp = target.maxhp = 5000f; float h0 = target.hp;
+        LaserTick(source, .1f); float d1 = h0 - target.hp;
+        for (int i = 0; i < 25; i++) LaserTick(source, .1f);
+        float h1 = target.hp; LaserTick(source, .1f); float d2 = h1 - target.hp;
+        check(d1 > 0 && d2 > d1 * 2.5f, "Laser heats up on same target (" + d1.ToString("0.0") + " -> " + d2.ToString("0.0") + ")");
+        // Гарпун: подтягивает цель
+        SetWeapon(source, Data.Weapon("harpoon")); source.tur = M.AngTo(source.pos, target.pos); target.hp = 5000f; target.stun = 0;
+        float dist0 = (target.pos - source.pos).magnitude;
+        ShootHook(source);
+        for (int i = 0; i < 60; i++) UpdHooks(.02f);
+        check((target.pos - source.pos).magnitude < dist0 - 4f, "Harpoon pulls target closer");
+        for (int i = hooks.Count - 1; i >= 0; i--) EndHook(i);
+        // Прыгун: прыжок и удар по приземлению
+        target.pos = source.pos + new Vector2(0, 22f);
+        source.h = Data.Hull("hopper"); source.sup = 1f; source.overdriveT = 0; source.tur = M.AngTo(source.pos, target.pos); target.hp = 5000f;
+        Vector2 sp0 = source.pos;
+        UseSuper(source);
+        check(source.jumpT > 0, "Hopper jump starts");
+        for (int i = 0; i < 80; i++) MoveTank(source, .02f);
+        check(source.jumpT == 0 && (source.pos - sp0).magnitude > 5f && target.hp < 5000f, "Hopper lands with shockwave");
+        source.overdriveT = 0;
+        // Скорпион: захват нескольких целей
+        SetWeapon(source, Data.Weapon("scorpion")); source.tur = M.AngTo(source.pos, target.pos); source.lockT = null;
+        for (int i = 0; i < 100; i++) UpdLock(source, .02f);
+        check(source.locks.Contains(target), "Scorpion multi-lock captures target");
+        // Хорнет: стелс и удар из тени
+        source.h = Data.Hull("hornet"); source.sup = 1f; source.overdriveT = 0; source.fxPierce = 0;
+        UseSuper(source);
+        check(source.stealthT > 0, "Hornet stealth on");
+        target.hp = 5000f; Hurt(target, 100f, source);
+        check(Mathf.Abs(5000f - target.hp - 300f) < 1f && source.stealthT == 0, "Shadow strike x3 and breaks stealth");
         report.AppendLine("Failures: " + failures);
         System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../weaponcheck.txt"), report.ToString());
         Application.Quit(failures == 0 ? 0 : 1);
@@ -213,7 +278,8 @@ public partial class Game
             foreach (var mode in modes)
             {
                 bool ad = mode == GameMode.BOMB || mode == GameMode.PAYLOAD;
-                if (!ad && mode != GameMode.FOOTBALL && m >= 1 && m < 4) continue;   // старые карты: только новые режимы + базовая проверка
+                bool newMode = mode >= GameMode.INFECT;
+                if (!ad && mode != GameMode.FOOTBALL && !newMode && m >= 1 && m < 4) continue;   // старые карты: только новые режимы + базовая проверка
                 S.map = m; S.mode = mode; S.bots = 9; S.diff = 1; S.wk = Data.Weapons[(total * 5 + m) % Data.Weapons.Length].id; S.hk = Data.Hulls[(total * 3 + m) % Data.Hulls.Length].id;
                 S.aug = 7 + (total % 6); S.FixLimit(); S.limit = Settings.Limits(mode)[0];
                 float simT = ad ? 420f : mode == GameMode.FOOTBALL ? 240f : 40f;
@@ -237,7 +303,7 @@ public partial class Game
                     {
                         if (!t.alive) { last[t] = t.pos; continue; }
                         if (t.pos.x < 0 || t.pos.y < 0 || t.pos.x > Arena.W || t.pos.y > Arena.H) oob++;
-                        else if (InWall(t.pos, .1f)) inW++;
+                        else if (!t.Airborne && t.lift < .5f && InWall(t.pos, .1f)) inW++;
                         Vector2 lp; if (!last.TryGetValue(t, out lp)) lp = t.pos;
                         float dd = (t.pos - lp).magnitude;
                         if (dd < 8f) { float tv; trav.TryGetValue(t, out tv); trav[t] = tv + dd; }
@@ -257,6 +323,11 @@ public partial class Game
                 else if (mode == GameMode.FOOTBALL) ev = "голов:" + CountDbg("ГОЛ") + " подборов:" + CountDbg("взял мяч") + " передач:" + CountDbg("pass") + " отобрали:" + CountDbg("отобрал");
                 else if (mode == GameMode.SURV) ev = "волн:" + wave;
                 else if (mode == GameMode.ELIM) ev = "раундов:" + round;
+                else if (mode == GameMode.INFECT) ev = "выживших:" + score[0] + " заразы:" + score[1];
+                else if (mode == GameMode.BR) ev = "живых:" + AliveCount() + " зона:" + Mathf.RoundToInt(zoneR);
+                else if (mode == GameMode.VIP) ev = "VIP убито " + score[0] + ":" + score[1];
+                else if (mode == GameMode.TAGS) ev = "жетонов " + score[0] + ":" + score[1] + " лежит:" + tags.Count;
+                else if (mode == GameMode.DEMON) ev = "демон HP:" + (demon != null ? Mathf.RoundToInt(demon.hp / demon.maxhp * 100f) : -1) + "% фаза:" + (demonPhase + 1);
                 ev += " гранат:" + CountDbg("nade") + " убийств:" + KillsSum();
                 sb.AppendLine(Arena.Maps[m].name + " | " + mode + " | " + steps + " | " + (ended ? "да" : "нет") + " | " + score[0] + ":" + score[1] + " | " + (err ?? "-") + " | " + oob + " | " + inW + " | " + idle + " | " + inT + " | " + hullW + " | " + ev);
                 total++;
@@ -280,12 +351,13 @@ public partial class Game
         for (int i = 0; i < tanks.Count; i++)
         {
             var a = tanks[i]; if (!a.alive) continue;
+            bool air = a.Airborne || a.lift > .5f;
             float ra = HullRad(a), oa = HullOff(a); Vector2 da = M.Dir(a.hull);
-            for (int k = -1; k <= 1; k++)
+            for (int k = -1; k <= 1 && !air; k++)
                 if (InWall(a.pos + da * (oa * k), ra * .7f)) { hullW++; break; }
             for (int j = i + 1; j < tanks.Count; j++)
             {
-                var b = tanks[j]; if (!b.alive) continue;
+                var b = tanks[j]; if (!b.alive || a.NoCollide || b.NoCollide) continue;
                 if ((b.pos - a.pos).sqrMagnitude > 64f) continue;
                 float rb = HullRad(b), ob = HullOff(b); Vector2 db = M.Dir(b.hull);
                 bool deep = false;

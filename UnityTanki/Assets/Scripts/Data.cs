@@ -1,7 +1,7 @@
 using UnityEngine;
 
-public enum WType { Proj, Vulcan, Cone, Isida, Rail, Shaft, Wave, Missile, Mortar, Tesla, Melee }
-public enum GameMode { DM, CTF, CP, TDM, KOTH, ARMS, ELIM, SURV, JUGG, JUGP, JTEAM, SLEDGE, BOMB, PAYLOAD, FOOTBALL }
+public enum WType { Proj, Vulcan, Cone, Isida, Rail, Shaft, Wave, Missile, Mortar, Tesla, Melee, Harpoon, Plasma, Laser, Swarm }
+public enum GameMode { DM, CTF, CP, TDM, KOTH, ARMS, ELIM, SURV, JUGG, JUGP, JTEAM, SLEDGE, BOMB, PAYLOAD, FOOTBALL, INFECT, BR, VIP, TAGS, DEMON }
 public enum PUT { Repair, DD, Armor, Speed }
 
 public class WeaponDef
@@ -66,13 +66,18 @@ public static class Data
 {
     public static readonly HullDef[] Hulls = new HullDef[]
     {
-        new HullDef{ id="wasp", scale=.8f, name="Васп", desc="Самый быстрый и самый хрупкий. Бьёт и исчезает", hp=800, spd=15f, turn=3.2f, r=1.3f, len=2.7f, wid=2.1f, stA=1, stS=5, stM=5, sup="БОМБА", supDesc="Кладёт бомбу: через 4 с взрыв на 16 м, до 1300 урона. ЭМИ бомбу не отключает.", supCol=M.Hex("#e6f0ff") },
-        new HullDef{ id="hornet", scale=.9f, name="Хорнет", desc="Быстрый и юркий, но хрупкий", hp=1000, spd=13.5f, turn=2.9f, r=1.45f, len=3.0f, wid=2.3f, stA=1, stS=5, stM=5, sup="РАЗВЕДКА", supDesc="16 с: разведка сквозь стены, пробитие защиты и ускорение. Не прерывается.", supCol=M.Hex("#ffb020") },
-        new HullDef{ id="hunter", scale=1f, name="Хантер", desc="Золотая середина", hp=1300, spd=11.75f, turn=2.5f, r=1.55f, len=3.3f, wid=2.5f, stA=3, stS=3, stM=3, sup="ЭМИ", supDesc="ЭМИ на 22 м: оглушение 4 с, блок расходников 8 с. Активные овердрайвы защищены.", supCol=M.Hex("#56ff6a") },
-        new HullDef{ id="viking", scale=1.08f, name="Викинг", desc="Крепкий средняк", hp=1650, spd=10.25f, turn=2.2f, r=1.7f, len=3.6f, wid=2.7f, stA=4, stS=2, stM=3, sup="ЯРОСТЬ", supDesc="16 с: скорострельность x2.5, лучи x2. ЭМИ и заморозка не сбивают ярость.", supCol=M.Hex("#ff4a3a") },
-        new HullDef{ id="dictator", scale=1.18f, name="Диктатор", desc="Командир: чинит и защищает своих", hp=1850, spd=9f, turn=2.0f, r=1.8f, len=3.8f, wid=2.9f, stA=4, stS=2, stM=2, sup="КОМАНДИР", supDesc="32 с защиты от эффектов. Расходники, лечение, +65% заряда и ремонт союзникам.", supCol=M.Hex("#ffd84d") },
-        new HullDef{ id="mammoth", scale=1.3f, name="Мамонт", desc="Танк-крепость, но медленный", hp=2200, spd=7.5f, turn=1.7f, r=1.9f, len=4.0f, wid=3.1f, stA=5, stS=1, stM=1, sup="ИММУНИТЕТ", supDesc="16 с: иммунитет к эффектам, ускорение и ремонт 1.5% HP/с. Не прерывается.", supCol=M.Hex("#7fd0ff") },
-        new HullDef{ id="titan", scale=1.45f, name="Титан", desc="Ходячая крепость: почти не пробить, зато очень медленный", hp=2600, spd=6.5f, turn=1.5f, r=2.0f, len=4.2f, wid=3.3f, stA=5, stS=1, stM=1, sup="КУПОЛ", supDesc="16 с: купол 12 м, урон своим -60%. Ремонт до 600 HP. Не прерывается.", supCol=M.Hex("#b0b8c8") },
+        new HullDef{ id="wasp", scale=.8f, name="Васп", desc="Самый быстрый и самый хрупкий. Бьёт и исчезает", hp=800, spd=15f, turn=3.2f, r=1.3f, len=2.7f, wid=2.1f, stA=1, stS=5, stM=5, sup="ВОРОНКА", supDesc="Кидает бомбу на 18 м: 3 с затягивает врагов, потом взрыв 16 м до 1500 урона.", supCol=M.Hex("#e6f0ff") },
+        new HullDef{ id="hopper", scale=.85f, name="Прыгун", desc="Лёгкий и прыгучий: перемахивает через стены", hp=950, spd=14f, turn=3.1f, r=1.35f, len=2.8f, wid=2.2f, stA=1, stS=5, stM=5, sup="ПРЫЖОК", supDesc="Прыжок на 26 м через стены, при посадке удар 11 м: 600 урона и оглушение.", supCol=M.Hex("#7dff5a") },
+        new HullDef{ id="hornet", scale=.9f, name="Хорнет", desc="Быстрый и юркий, но хрупкий", hp=1000, spd=13.5f, turn=2.9f, r=1.45f, len=3.0f, wid=2.3f, stA=1, stS=5, stM=5, sup="ДИВЕРСАНТ", supDesc="10 с стелса: боты тебя не видят, команда видит врагов. Первый удар из тени x3.", supCol=M.Hex("#ffb020") },
+        new HullDef{ id="griffin", scale=1f, name="Гриф", desc="Летающий танк: парит над землёй, мины его не цепляют", hp=1200, spd=12.5f, turn=2.7f, r=1.55f, len=3.2f, wid=2.5f, stA=2, stS=4, stM=4, sup="ВЗЛЁТ", supDesc="9 с полёта над стенами: стреляешь сверху, огнемёты и кувалды не достают.", supCol=M.Hex("#c0f0ff") },
+        new HullDef{ id="hunter", scale=1f, name="Хантер", desc="Золотая середина", hp=1300, spd=11.75f, turn=2.5f, r=1.55f, len=3.3f, wid=2.5f, stA=3, stS=3, stM=3, sup="ЭМИ", supDesc="ЭМИ 24 м: оглушение 4 с, обнуляет заряд ОД врагов, гасит снаряды, мины и щиты.", supCol=M.Hex("#56ff6a") },
+        new HullDef{ id="ares", scale=1.1f, name="Арес", desc="Энергетический средняк", hp=1550, spd=10f, turn=2.2f, r=1.7f, len=3.6f, wid=2.7f, stA=4, stS=2, stM=3, sup="ПЛАЗМА-ШАР", supDesc="Шар 6.5 с бьёт током всех рядом и взрывается на 14 м. E ещё раз — взорвать раньше.", supCol=M.Hex("#a070ff") },
+        new HullDef{ id="viking", scale=1.08f, name="Викинг", desc="Крепкий средняк", hp=1650, spd=10.25f, turn=2.2f, r=1.7f, len=3.6f, wid=2.7f, stA=4, stS=2, stM=3, sup="ЯРОСТЬ", supDesc="12 с: скорострельность x2.5, лучи x2, каждое попадание взрывается на 4 м.", supCol=M.Hex("#ff4a3a") },
+        new HullDef{ id="dictator", scale=1.18f, name="Диктатор", desc="Командир: чинит и защищает своих", hp=1850, spd=9f, turn=2.0f, r=1.8f, len=3.8f, wid=2.9f, stA=4, stS=2, stM=2, sup="КОМАНДИР", supDesc="Артудар по всем врагам в 32 м, ремонт и +65% заряда союзникам, бафы себе.", supCol=M.Hex("#ffd84d") },
+        new HullDef{ id="paladin", scale=1.15f, name="Паладин", desc="Щитоносец: прикрывает команду", hp=1900, spd=9.2f, turn=2.0f, r=1.75f, len=3.7f, wid=2.8f, stA=4, stS=2, stM=2, sup="ЩИТ", supDesc="12 с: энергостена 11 м перед башней ловит вражеские снаряды и лучи (3500 HP).", supCol=M.Hex("#5ad0ff") },
+        new HullDef{ id="mammoth", scale=1.3f, name="Мамонт", desc="Танк-крепость, но медленный", hp=2200, spd=7.5f, turn=1.7f, r=1.9f, len=4.0f, wid=3.1f, stA=5, stS=1, stM=1, sup="ЗЕМЛЕТРЯС", supDesc="Удар 15 м: 700 урона, отброс, оглушение 2 с. Потом 10 с иммунитета и ремонта.", supCol=M.Hex("#7fd0ff") },
+        new HullDef{ id="crusher", scale=1.35f, name="Крушитель", desc="Таран на гусеницах", hp=2400, spd=7.6f, turn=1.7f, r=1.95f, len=4.1f, wid=3.2f, stA=5, stS=1, stM=1, sup="ТАРАН", supDesc="5 с неудержимого разгона: удар 450, отброс и оглушение 2 с, урон по тебе -50%.", supCol=M.Hex("#ff7a2a") },
+        new HullDef{ id="titan", scale=1.45f, name="Титан", desc="Ходячая крепость: почти не пробить, зато очень медленный", hp=2600, spd=6.5f, turn=1.5f, r=2.0f, len=4.2f, wid=3.3f, stA=5, stS=1, stM=1, sup="КУПОЛ", supDesc="14 с: купол 12 м, урон своим -60%, гасит вражеские снаряды, лечит своих.", supCol=M.Hex("#b0b8c8") },
     };
 
     public static readonly string[] NadeNames = { "Медик", "Осколочная", "Мортира", "Мина", "Крио" };
@@ -108,6 +113,13 @@ public static class Data
     public static readonly WeaponDef JuggWeapon = new WeaponDef{ id="rail", name="Рельсотрон джагера", desc="", type=WType.Rail, dmg=2800, cd=.7f, charge=.22f, col=M.Hex("#ff3b30"), ideal=30, range=80, bLen=3.2f, bW=.6f, barrels=1 };
     public static readonly WeaponDef JuggMissile = new WeaponDef{ id="scorpion", name="Ракета джагера", desc="", type=WType.Missile, homing=9f, flyOver=true, dmg=2800, spd=40, life=6f, pr=.5f, splash=3.2f, col=M.Hex("#ff9d00"), shape=2 };
 
+    // Демон (босс) и зараза — в списки выбора не входят
+    public static readonly HullDef DemonHull = new HullDef{ id="demon", scale=2.1f, name="Демон", desc="", hp=30000, spd=6.5f, turn=1.6f, r=2.4f, len=5.2f, wid=4.4f, stA=5, stS=1, stM=1, sup="", supDesc="", supCol=M.Hex("#ff2a00") };
+    public static readonly WeaponDef DemonFire = new WeaponDef{ id="demonfire", name="Адское пламя", desc="", type=WType.Proj, dmg=130, cd=99f, spd=30, life=1.8f, pr=.7f, splash=4.5f, col=M.Hex("#ff5a10"), shape=1, ideal=16, range=50, bLen=3f, bW=.8f };
+    public static readonly WeaponDef ZombieClaw = new WeaponDef{ id="claw", name="Когти заразы", desc="", type=WType.Melee, dmg=380, cd=.7f, range=5.5f, ideal=3.2f, bLen=2.0f, bW=.35f, col=M.Hex("#7dff3a"), stD=5, stR=3, stG=1 };
+    public static readonly Color ZombieCol = M.Hex("#4f8f2a");
+    public static readonly Color VipCol = M.Hex("#ffd21f");
+
     public static readonly WeaponDef[] Weapons = new WeaponDef[]
     {
         new WeaponDef{ id="smoky", name="Смоки", desc="Универсал. 20% шанс критического урона.", type=WType.Proj,
@@ -134,18 +146,26 @@ public static class Data
             mag=6, reload=2.2f, dmg=19, cd=.42f, spd=74, life=.3f, pr=.22f, col=M.Hex("#d9a25a"), pellets=8, shape=1, spread=.26f, ideal=10, range=20, bLen=1.8f, bW=.9f, tip=true, stD=5, stR=2, stG=1 },
         new WeaponDef{ id="tsunami", name="Цунами", desc="Два ствола за раз: один заряд летит точно в цель, второй — неуправляемый, виляет змейкой и уходит в сторону. Мощный ближний бой.", type=WType.Proj,
             dmg=34, cd=.24f, spd=46, life=.6f, pr=.38f, col=M.Hex("#00e5c3"), shape=1, pellets=2, wild=true, spread=.015f, ideal=15, range=27, bLen=2.2f, bW=.32f, barrels=2, stD=4, stR=4, stG=2 },
-        new WeaponDef{ id="striker", name="Страйкер", desc="Наведи прицел на врага и дождись захвата цели — залп из 4 самонаводящихся ракет сам догонит её.", type=WType.Missile,
-            lockTime=.6f, homing=3.4f, missiles=4, dmg=65, cd=3.2f, spd=30, life=2.6f, pr=.35f, splash=3.2f, col=M.Hex("#c6ff00"), shape=2, ideal=28, range=55, bLen=1.8f, bW=.5f, barrels=2, stD=4, stR=2, stG=5 },
-        new WeaponDef{ id="scorpion", name="Скорпион", desc="Наведись на врага и дождись захвата (~1.2 с): весь залп из 6 ракет летит на цель, перелетает стены и не даёт увернуться.", type=WType.Missile,
+        new WeaponDef{ id="striker", name="Страйкер", desc="Наведи прицел на врага и дождись захвата — залп из 4 ракет сведётся на цель с упреждением. Захват не слетает, если цель на миг ушла из прицела.", type=WType.Missile,
+            lockTime=.6f, homing=5f, missiles=4, dmg=65, cd=3.2f, spd=30, life=2.6f, pr=.35f, splash=3.2f, col=M.Hex("#c6ff00"), shape=2, ideal=28, range=55, bLen=1.8f, bW=.5f, barrels=2, stD=4, stR=2, stG=5 },
+        new WeaponDef{ id="scorpion", name="Скорпион", desc="Наводись — захват до 3 целей подряд (первая ~1.2 с, следующие быстрее). Залп из 6 ракет делится между целями, перелетает стены и сводится с упреждением.", type=WType.Missile,
             lockTime=1.2f, homing=9f, flyOver=true, missiles=6, dmg=55, cd=4.0f, spd=38, life=6f, pr=.35f, splash=2.8f, col=M.Hex("#ff9d00"), shape=2, ideal=34, range=70, bLen=2.0f, bW=.6f, barrels=2, tip=true, stD=5, stR=1, stG=5 },
         new WeaponDef{ id="tesla", name="Тесла", desc="Цепная молния: держи ЛКМ — бьёт ближайшего врага и тянется по цепи через соседние танки (союзники проводят разряд), урон делится между врагами. ПКМ — шаровая молния (6 с): звено цепи, взрывается при касании.", type=WType.Tesla,
             dps=52, range=15f, arc=24f, ideal=10, bLen=1.9f, bW=.5f, tip=true, col=M.Hex("#2fb6ff"), stD=3, stR=5, stG=2 },
-        new WeaponDef{ id="gauss", name="Гаусс", desc="Тяжёлая пушка с прицельным режимом: тап — быстрый мощный выстрел, зажми ЛКМ/ПКМ — снайперский, до 900 урона. Точность важна, но не убивает Мамонта с одного.", type=WType.Shaft,
+        new WeaponDef{ id="gauss", name="Гаусс", desc="Тап — быстрый мощный выстрел. Зажми ЛКМ/ПКМ — прицел: держи врага в перекрестии, и цель СВЕДЕНА. Сведённый выстрел (до 900) бьёт точно в цель и взрывается на 6 м.", type=WType.Shaft,
             dmgMin=260, dmgMax=900, cd=1.1f, chargeT=.9f, col=M.Hex("#5dffb0"), ideal=38, range=85, bLen=3.2f, bW=.4f, tip=true, stD=5, stR=2, stG=5 },
         new WeaponDef{ id="sledge", name="Кувалда", desc="Ближний бой: удар по дуге перед танком, 420 урона, отбрасывает и оглушает. Для неё есть отдельный режим — Кувалда-арена.", type=WType.Melee,
             dmg=420, cd=.85f, range=5f, ideal=3.5f, bLen=2.3f, bW=.3f, col=M.Hex("#ff4d6d"), stD=5, stR=3, stG=1 },
         new WeaponDef{ id="magnum", name="Магнум", desc="Артиллерия: снаряд летит по дуге поверх стен, взрывается на 7.5 м и рассыпается кассетными бомбами вокруг. Круг на земле показывает, куда упадёт. Видимость цели не нужна.", type=WType.Mortar,
             dmg=280, cd=2.4f, spd=32, life=99f, pr=.6f, splash=7.5f, col=M.Hex("#ff8fa3"), shape=1, ideal=38, range=65, bLen=2.0f, bW=.9f, barrels=1, tip=true, stD=5, stR=1, stG=5 },
+        new WeaponDef{ id="harpoon", name="Гарпун", desc="Гарпун на тросе: попал во врага — 160 урона, подтягиваешь его к себе и оглушаешь. Попал в стену — сам летишь к ней. Тяжёлых не сдвинуть: летишь к ним ты.", type=WType.Harpoon,
+            dmg=160, cd=2.0f, spd=75, life=.6f, pr=.4f, col=M.Hex("#ffa64d"), ideal=16, range=42, bLen=2.4f, bW=.32f, tip=true, stD=3, stR=2, stG=4 },
+        new WeaponDef{ id="plasma", name="Плазмаган", desc="Держи ЛКМ — плазменный шар растёт: от 90 до 560 урона, радиус взрыва до 7 м. Отпусти — выстрел. Полный заряд долго не удержать.", type=WType.Plasma,
+            dmgMin=90, dmgMax=560, chargeT=1.5f, cd=.45f, spd=30, life=2.4f, pr=.45f, splash=4f, col=M.Hex("#8a5cff"), shape=1, ideal=24, range=55, bLen=2.3f, bW=.55f, tip=true, stD=5, stR=2, stG=4 },
+        new WeaponDef{ id="laser", name="Лазер", desc="Лазер-резак: луч до 48 м. Чем дольше держишь на одной цели, тем сильнее жжёт (до x3.5). Прожигает броню, купол и щиты Паладина.", type=WType.Laser,
+            dps=46, range=48, ideal=22, col=M.Hex("#ff2a55"), bLen=2.8f, bW=.22f, tip=true, stD=4, stR=5, stG=4 },
+        new WeaponDef{ id="swarm", name="Дронница", desc="Выпускает 3 дрона-камикадзе: они перелетают стены, сами находят ближайшего врага и взрываются (по 110 урона). Без цели кружат рядом.", type=WType.Swarm,
+            dmg=110, cd=3.6f, spd=21, life=8f, pr=.4f, splash=3.5f, missiles=3, homing=4.5f, flyOver=true, col=M.Hex("#f0a0ff"), shape=2, ideal=26, range=45, bLen=1.8f, bW=.5f, barrels=2, tip=true, stD=4, stR=2, stG=5 },
     };
 
     public static readonly DiffDef[] Diffs = new DiffDef[]
@@ -166,7 +186,7 @@ public static class Data
 
     public static readonly string[] BotNames =
     {
-        "Ржавый","Шмель","Кувалда","Сапёр","Бомбардир","Тень","Терминатор","Ниндзя","Граф","Батя","Мангуст","Циклоп"
+        "Ржавый","Шмель","Кувалда","Сапёр","Бомбардир","Тень","Терминатор","Ниндзя","Граф","Батя","Мангуст","Циклоп","Ёж","Барон","Шторм","Карась"
     };
 
     public static readonly Color TeamBlue = new Color(.29f, .66f, 1f);
@@ -181,6 +201,6 @@ public static class Data
     public static HullDef Hull(string id)
     {
         foreach (var h in Hulls) if (h.id == id) return h;
-        return Hulls[1];
+        return Hulls[2];
     }
 }

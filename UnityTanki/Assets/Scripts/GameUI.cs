@@ -71,12 +71,13 @@ public partial class Game
     {
         var s = new List<Tank>(tanks);
         if (S.mode == GameMode.ARMS) { s.Sort((a, b) => b.lvl != a.lvl ? b.lvl.CompareTo(a.lvl) : b.kills.CompareTo(a.kills)); return s; }
+        if (S.mode == GameMode.BR) { s.Sort((a, b) => a.alive != b.alive ? b.alive.CompareTo(a.alive) : a.place != b.place ? a.place.CompareTo(b.place) : b.kills.CompareTo(a.kills)); return s; }
         s.Sort((a, b) => b.kills != a.kills ? b.kills.CompareTo(a.kills) : a.deaths.CompareTo(b.deaths));
         return s;
     }
 
     // ---------- ангар ----------
-    static readonly string[] ModeShort = { "Перестрелка", "Захват флага", "Точки", "Команды", "Король холма", "Гонка оружий", "Выбывание", "Выживание", "Джаггернаут", "Я — Джагер", "Джагеры: бой", "Кувалда", "Бомба", "Эскорт", "Футбол" };
+    static readonly string[] ModeShort = { "Перестрелка", "Захват флага", "Точки", "Команды", "Король холма", "Гонка оружий", "Выбывание", "Выживание", "Джаггернаут", "Я — Джагер", "Джагеры: бой", "Кувалда", "Бомба", "Эскорт", "Футбол", "Зараза", "Кор. битва", "Охота VIP", "Жетоны", "Демон" };
     static readonly string[] ModeDesc =
     {
         "Каждый сам за себя. Первый набравший лимит убийств побеждает.",
@@ -93,7 +94,12 @@ public partial class Game
         "Все против всех, и у всех только кувалды. Подъезжай вплотную и бей: удар отбрасывает и оглушает. Первый до лимита убийств побеждает.",
         "Атака и защита по раундам. Атакующие берут бомбу на своей базе, тащат к базе врага и закладывают (5 с). Защитники обезвреживают за 6 с, иначе взрыв через 30 с. Стороны меняются каждый раунд.",
         "Атакующие толкают груз по карте к базе врага: он едет, пока рядом только атакующие. Защитники его останавливают. Стороны меняются каждый раунд.",
-        "Футбол на танках: подбери мяч (просто подъедь), довези до ворот врага или отдай пас союзнику клавишей F. Врага с мячом можно таранить, чтобы отобрать. Мяч отскакивает от стен."
+        "Футбол на танках: подбери мяч (просто подъедь), довези до ворот врага или отдай пас союзнику клавишей F. Врага с мячом можно таранить, чтобы отобрать. Мяч отскакивает от стен.",
+        "Двое заражённых с когтями охотятся на всех. Убитый выживший сам становится заразой и охотится за бывшими союзниками. Выжившие побеждают, если кто-то продержится до конца таймера.",
+        "Все против всех, одна жизнь. Зона сужается, снаружи горит броня. Дропа втрое больше, с каждого убитого падает лут. Последний живой — победитель.",
+        "У каждой команды свой VIP с двойной бронёй. Защищай своего, вали чужого: каждый убитый VIP — очко. После смерти VIP назначают нового.",
+        "Командный бой с жетонами: с убитого падает жетон. Подобрал вражеский — очко команде. Подобрал свой — отнял очко у врага. Жетон живёт 25 с.",
+        "Рейд на босса: все вместе против огромного Демона. Он летает над стенами, плюётся адским пламенем, вызывает метеоры, бьёт по земле и призывает бесов. На трети HP впадает в ярость."
     };
 
     // ---------- гараж: краски, скины, дроны, устройства, защитные модули ----------
@@ -155,35 +161,37 @@ public partial class Game
         if (S.mode == GameMode.JUGG) Txt(lx + 90, ly + 8, 520, 24, "Ты охотник: бей Джагернаута командой", 13, Orange);
         if (S.mode == GameMode.SLEDGE) Txt(lx + 90, ly + 8, 520, 24, "В этом режиме у всех Кувалды, выбор орудия не действует", 13, Orange);
         if (S.mode == GameMode.JUGP) Txt(lx + 90, ly + 8, 520, 24, "Ты — Джаггернаут: выбор орудия и корпуса не нужен", 13, Orange);
+        if (S.mode == GameMode.INFECT) Txt(lx + 90, ly + 8, 520, 24, "Если тебя заразят — орудие сменится на когти", 13, Orange);
+        if (S.mode == GameMode.DEMON) Txt(lx + 90, ly + 8, 520, 24, "Рейд: ты и боты против Демона", 13, Orange);
         for (int i = 0; i < Data.Weapons.Length; i++)
         {
             var w = Data.Weapons[i];
-            var r = new Rect(lx + 14 + (i % 6) * 99, ly + 36 + (i / 6) * 64, 95, 56);
-            if (Btn(r, w.name, w.id == S.wk, 15)) { S.wk = w.id; RebuildPreview(); }
+            var r = new Rect(lx + 14 + (i % 8) * 74, ly + 34 + (i / 8) * 46, 70, 42);
+            if (Btn(r, w.name, w.id == S.wk, 12)) { S.wk = w.id; RebuildPreview(); }
         }
-        float hy = ly + 36 + 3 * 64 + 20;
+        float hy = ly + 34 + 3 * 46 + 6;
         Txt(lx + 14, hy, 300, 24, "КОРПУС", 14, Gray);
         for (int i = 0; i < Data.Hulls.Length; i++)
         {
             var h = Data.Hulls[i];
-            var r = new Rect(lx + 14 + i * 84, hy + 28, 80, 64);
+            var r = new Rect(lx + 14 + (i % 6) * 99, hy + 26 + (i / 6) * 50, 95, 46);
             if (Btn(r, h.name + "\n" + h.hp + " HP", h.id == S.hk, 12)) { S.hk = h.id; RebuildPreview(); }
         }
 
         // режим боя
-        float my = hy + 116;
+        float my = hy + 26 + 2 * 50 + 6;
         Txt(lx + 14, my, 300, 24, "РЕЖИМ", 14, Gray);
         for (int i = 0; i < ModeShort.Length; i++)
-            if (Btn(new Rect(lx + 14 + (i % 7) * 85, my + 26 + (i / 7) * 42, 81, 36), ModeShort[i], (int)S.mode == i, 11))
+            if (Btn(new Rect(lx + 14 + (i % 7) * 85, my + 26 + (i / 7) * 38, 81, 34), ModeShort[i], (int)S.mode == i, 11))
             { S.mode = (GameMode)i; S.FixLimit(); }
-        Txt(lx + 14, my + 152, lw - 28, 56, ModeDesc[(int)S.mode], 14, new Color(.85f, .9f, .97f), TextAnchor.UpperLeft, true);
+        Txt(lx + 14, my + 26 + 3 * 38 + 2, lw - 28, 58, ModeDesc[(int)S.mode], 13, new Color(.85f, .9f, .97f), TextAnchor.UpperLeft, true);
 
         // выбор карты
-        float my2 = my + 212;
+        float my2 = my + 26 + 3 * 38 + 64;
         Txt(lx + 14, my2, 300, 24, "КАРТА", 14, Gray);
         for (int i = 0; i < Arena.Maps.Length; i++)
-            if (Btn(new Rect(lx + 14 + (i % 6) * 99, my2 + 26 + (i / 6) * 46, 95, 40), Arena.Maps[i].name, S.map == i, 13)) S.map = i;
-        Txt(lx + 14, my2 + 120, lw - 28, 40, Arena.Maps[S.map].desc, 13, new Color(.85f, .9f, .97f), TextAnchor.UpperLeft, true);
+            if (Btn(new Rect(lx + 14 + (i % 6) * 99, my2 + 26 + (i / 6) * 34, 95, 30), Arena.Maps[i].name, S.map == i, 12)) S.map = i;
+        Txt(lx + 14, my2 + 26 + 3 * 34 + 2, lw - 28, 36, Arena.Maps[S.map].desc, 13, new Color(.85f, .9f, .97f), TextAnchor.UpperLeft, true);
 
         // правая панель
         float rw = 500, rx = vw - rw - 24;
@@ -202,10 +210,12 @@ public partial class Game
         Txt(rx + 16, 480, 300, 22, "Сложность ботов", 15, Color.white);
         for (int i = 0; i < 3; i++)
             if (Btn(new Rect(rx + 16 + i * 155, 506, 149, 38), Data.Diffs[i].name, S.diff == i, 15)) S.diff = i;
-        int total = S.bots; if (Settings.IsTeam(S.mode) && total % 2 == 0) total++;
+        int total = S.bots; if (Settings.IsTeam(S.mode) && S.mode != GameMode.INFECT && S.mode != GameMode.DEMON && total % 2 == 0) total++;
         if (S.mode == GameMode.JUGP) Txt(rx + 16, 556, rw - 32, 22, "Врагов-ботов: " + Mathf.Max(4, S.bots) + "  (все против тебя)", 15, Color.white);
         else if (S.mode == GameMode.JUGG) Txt(rx + 16, 556, rw - 32, 22, "Охотников-ботов: " + Mathf.Max(2, S.bots) + "  (все против джагера)", 15, Color.white);
         else if (S.mode == GameMode.SURV) Txt(rx + 16, 556, rw - 32, 22, "Союзников-ботов: " + Mathf.Max(1, S.bots / 2) + "  (враги идут волнами)", 15, Color.white);
+        else if (S.mode == GameMode.DEMON) Txt(rx + 16, 556, rw - 32, 22, "Охотников-ботов: " + S.bots + "  (все против демона)", 15, Color.white);
+        else if (S.mode == GameMode.INFECT) Txt(rx + 16, 556, rw - 32, 22, "Ботов: " + S.bots + "  (заражённых на старте: " + Mathf.Max(1, (S.bots + 1) / 5) + ")", 15, Color.white);
         else Txt(rx + 16, 556, rw - 32, 22, "Ботов: " + total + (Settings.IsTeam(S.mode) ? "  (команды поровну)" : ""), 15, Color.white);
         S.bots = Mathf.RoundToInt(GUI.HorizontalSlider(new Rect(rx + 16, 584, rw - 32, 20), S.bots, 2, 12));
         Txt(rx + 16, 612, rw - 32, 22, Settings.LimitLabel(S.mode), 15, Color.white);
@@ -249,6 +259,15 @@ public partial class Game
             Box(new Rect(cxx - 320, cyy - .5f, 280, 1f), lc); Box(new Rect(cxx + 40, cyy - .5f, 280, 1f), lc);
             Box(new Rect(cxx - .5f, cyy - 260, 1f, 220), lc); Box(new Rect(cxx - .5f, cyy + 40, 1f, 220), lc);
             Txt(cxx - 150, cyy + 60, 300, 24, ready ? "ЗАРЯЖЕН — ОГОНЬ!" : "Прицеливание " + Mathf.RoundToInt(p.charge * 100f) + "%", 16, ready ? new Color(1f, .3f, .3f) : Color.white, TextAnchor.MiddleCenter);
+            if (p.w.id == "gauss")
+            {
+                bool sv = GaussLocked(p);
+                string gs = sv ? "ЦЕЛЬ СВЕДЕНА — взрыв 6 м" : p.lockT != null ? "СВЕДЕНИЕ " + Mathf.RoundToInt(Mathf.Clamp01(p.lockTime / GAUSS_LOCK) * 100f) + "%" : "держи врага в перекрестии";
+                Txt(cxx - 170, cyy + 86, 340, 22, gs, 15, sv ? new Color(.4f, 1f, .7f) : new Color(1f, 1f, 1f, .75f), TextAnchor.MiddleCenter);
+                Vector2 lg;
+                if (p.lockT != null && p.lockT.alive && W2G(M.V3(p.lockT.pos, 1.4f + p.lockT.lift), out lg))
+                    Ring(lg, sv ? 26f : 40f - 14f * Mathf.Clamp01(p.lockTime / GAUSS_LOCK), sv ? new Color(.4f, 1f, .7f) : new Color(1f, 1f, 1f, .8f));
+            }
         }
 
         if (nadeAim >= 0 && p.alive)
@@ -278,12 +297,19 @@ public partial class Game
             }
             else if (W2G(M.V3(CartPos, 4f), out mg)) Txt(mg.x - 60, mg.y - 14, 120, 26, "ГРУЗ", 18, Data.TeamCol(atkTeam), TextAnchor.MiddleCenter);
         }
+        if (S.mode == GameMode.TAGS)
+            foreach (var tg in tags)
+            {
+                Vector2 tgp;
+                if (W2G(M.V3(tg.pos, 2.6f), out tgp)) Txt(tgp.x - 60, tgp.y - 14, 120, 24, tg.team == p.team ? "СВОЙ ЖЕТОН" : "ЖЕТОН", 14, Data.TeamCol(tg.team), TextAnchor.MiddleCenter);
+            }
         // метки над танками
         foreach (var t in tanks)
         {
             if (!t.alive || t == p) continue;
+            if (t.stealthT > 0 && Enemy(p, t) && (t.pos - p.pos).magnitude > 9f) continue;   // стелс Хорнета
             Vector2 g;
-            if (!W2G(M.V3(t.pos, 3.6f), out g)) continue;
+            if (!W2G(M.V3(t.pos, 3.6f + t.lift + (t.isDemon ? 2.5f : 0f)), out g)) continue;
             Color nc = Enemy(p, t) ? Enemy_Red : Ally_Green;
             float f = Mathf.Clamp01(t.hp / t.maxhp);
             Box(new Rect(g.x - 31, g.y - 1, 62, 8), new Color(0, 0, 0, .7f));
@@ -294,10 +320,13 @@ public partial class Game
                 Ring(new Vector2(g.x, g.y + 34), 28f, new Color(1f, .2f, .15f, .9f));
                 Txt(g.x - 40, g.y + 52, 80, 20, Mathf.RoundToInt((t.pos - p.pos).magnitude) + " м", 13, Enemy_Red, TextAnchor.MiddleCenter);
             }
+            if (t.vip) Txt(g.x - 60, g.y - 46, 120, 22, "VIP", 17, Data.VipCol, TextAnchor.MiddleCenter);
+            if (p.locks.Contains(t)) Txt(g.x - 80, g.y + 8, 160, 22, "ЦЕЛЬ " + (p.locks.IndexOf(t) + 1) + " ЗАХВАЧЕНА", 14, new Color(1f, .3f, .3f), TextAnchor.MiddleCenter);
             if (Carrying(t)) Txt(g.x - 60, g.y - 46, 120, 22, (bombCarrier == t ? "БОМБА!" : ballCarrier == t ? "С МЯЧОМ" : "ФЛАГ!"), 15, new Color(1f, .9f, .3f), TextAnchor.MiddleCenter);
             if (p.w.type == WType.Missile && p.lockT == t)
             {
-                bool lk = p.lockTime >= p.w.lockTime;
+                bool lk = p.w.id != "scorpion" && p.lockTime >= p.w.lockTime;
+                if (p.w.id == "scorpion") { Txt(g.x - 80, g.y + 28, 160, 22, "ЗАХВАТ " + (p.locks.Count + 1) + "/3  " + Mathf.RoundToInt(Mathf.Clamp01(p.lockTime / (p.w.lockTime * (p.locks.Count == 0 ? 1f : .5f))) * 100f) + "%", 14, Color.white, TextAnchor.MiddleCenter); continue; }
                 Txt(g.x - 80, g.y + 8, 160, 22, lk ? "ЦЕЛЬ ЗАХВАЧЕНА" : "ЗАХВАТ " + Mathf.RoundToInt(p.lockTime / p.w.lockTime * 100f) + "%", 14, lk ? new Color(1f, .3f, .3f) : Color.white, TextAnchor.MiddleCenter);
             }
         }
@@ -360,6 +389,12 @@ public partial class Game
         if (!team)
         {
             if (S.mode == GameMode.ARMS) Txt(px, 38, 380, 22, "Уровень " + (p.lvl + 1) + " / " + S.limit + "  ·  Лидер: ур. " + (sorted[0].lvl + 1), 13, Gray, TextAnchor.MiddleCenter);
+            else if (S.mode == GameMode.BR)
+            {
+                float zl = ZoneShrinkLeft;
+                Txt(px, 38, 380, 22, "Живых: " + AliveCount() + "  ·  убил " + p.kills + "  ·  " + (zl > 0 ? "зона сужается " + Mathf.CeilToInt(zl) + " с" : "финальная зона"), 13, Gray, TextAnchor.MiddleCenter);
+                if (p.alive && !InZone(p.pos)) Txt(0, 150, vw, 36, "ТЫ ВНЕ ЗОНЫ — ВОЗВРАЩАЙСЯ!", 26, new Color(1f, .3f, .2f, .6f + .4f * Mathf.Sin(time * 8f)), TextAnchor.MiddleCenter);
+            }
             else Txt(px, 38, 380, 22, "Ты: " + p.kills + "  ·  Лидер: " + sorted[0].kills + "  ·  До " + S.limit, 13, Gray, TextAnchor.MiddleCenter);
         }
         else
@@ -415,6 +450,27 @@ public partial class Game
                 Box(new Rect(vw / 2 - 258, 70, 516 * jf, 18), new Color(.9f, .15f, .1f));
                 Txt(vw / 2 - 260, 68, 520, 22, "ДЖАГЕРНАУТ   " + (jugg != null ? Mathf.CeilToInt(jugg.hp) : 0) + " / " + (jugg != null ? Mathf.CeilToInt(jugg.maxhp) : 0), 14, Color.white, TextAnchor.MiddleCenter);
                 Txt(px, 38, 380, 22, "Завалите джагера, пока не вышло время", 13, Gray, TextAnchor.MiddleCenter);
+            }
+            else if (S.mode == GameMode.INFECT)
+            {
+                Txt(px + 8, 10, 160, 40, "выжили " + score[0], 22, Data.TeamBlue, TextAnchor.MiddleLeft);
+                Txt(px + 212, 10, 160, 40, "зараза " + score[1], 22, Data.ZombieCol, TextAnchor.MiddleRight);
+                Txt(px, 38, 380, 22, p.zombie ? "ТЫ ЗАРАЗА: догони выживших" : "Продержись до конца таймера", 13, Gray, TextAnchor.MiddleCenter);
+            }
+            else if (S.mode == GameMode.DEMON)
+            {
+                float df = demon != null ? Mathf.Clamp01(demon.hp / demon.maxhp) : 0f;
+                Box(new Rect(vw / 2 - 260, 68, 520, 22), new Color(0, 0, 0, .75f));
+                Box(new Rect(vw / 2 - 258, 70, 516 * df, 18), demonPhase >= 2 ? new Color(1f, .15f, .05f) : new Color(.75f, .2f, .1f));
+                for (int k = 1; k <= 2; k++) Box(new Rect(vw / 2 - 258 + 516 * (k / 3f), 70, 2, 18), new Color(1f, 1f, 1f, .5f));
+                Txt(vw / 2 - 260, 68, 520, 22, "ДЕМОН   " + (demon != null ? Mathf.CeilToInt(demon.hp) : 0) + " / " + (demon != null ? Mathf.CeilToInt(demon.maxhp) : 0) + (demonPhase >= 2 ? "   ЯРОСТЬ" : ""), 14, Color.white, TextAnchor.MiddleCenter);
+                Txt(px, 38, 380, 22, "Фаза " + (demonPhase + 1) + " / 3  ·  уходи из огненных кругов", 13, Gray, TextAnchor.MiddleCenter);
+            }
+            else if (S.mode == GameMode.VIP || S.mode == GameMode.TAGS)
+            {
+                Txt(px + 8, 10, 140, 40, score[0].ToString(), 32, Data.TeamBlue, TextAnchor.MiddleLeft);
+                Txt(px + 232, 10, 140, 40, score[1].ToString(), 32, Data.TeamRed, TextAnchor.MiddleRight);
+                Txt(px, 38, 380, 22, (S.mode == GameMode.VIP ? "Убитых VIP до " : "Жетонов до ") + S.limit, 13, Gray, TextAnchor.MiddleCenter);
             }
             else if (S.mode == GameMode.SURV)
             {
@@ -473,11 +529,16 @@ public partial class Game
         if (w2.type == WType.Shaft) rf = p.cd > 0 ? 1f - p.cd / w2.cd : (p.charge > 0 ? p.charge : 1f);
         else if (w2.type == WType.Rail) rf = p.rc > 0 ? p.rc / w2.charge : (p.cd > 0 ? 1f - p.cd / w2.cd : 1f);
         else if (w2.type == WType.Vulcan) rf = p.spin;
+        else if (w2.type == WType.Laser) rf = p.laserOn ? p.charge : 1f;
+        else if (w2.type == WType.Plasma && p.charge > 0) rf = p.charge;
         else if (w2.cd > 0) rf = p.cd > 0 ? 1f - p.cd / Mathf.Max(.01f, p.cdMax > 0 ? p.cdMax : w2.cd) : 1f;
         Txt(bx, by - 28, bw, 22, w2.name + "  ·  " + p.h.name + (w2.mag > 0 ? "  ·  патроны " + p.ammo + "/" + w2.mag : ""), 15, Orange);
         Box(new Rect(bx, by + 26, bw, 7), new Color(0, 0, 0, .7f));
         Box(new Rect(bx, by + 26, bw * Mathf.Clamp01(rf), 7), rf >= 1f ? new Color(1f, .84f, .3f) : Orange);
         float ex = bx;
+        if (p.stealthT > 0) Txt(ex + 210, by - 78, 200, 34, "СТЕЛС " + Mathf.CeilToInt(p.stealthT), 17, p.h.supCol);
+        if (p.flyT > 0) Txt(ex + 210, by - 78, 200, 34, "ПОЛЁТ " + Mathf.CeilToInt(p.flyT), 17, p.h.supCol);
+        if (p.zombie) Txt(ex + 210, by - 78, 200, 34, "ЗАРАЗА", 17, Data.ZombieCol);
         if (p.fxBurn > 0) Txt(ex, by - 78, 200, 34, "ГОРИШЬ!", 17, new Color(1f, .55f, .15f));
         else if (p.fxSlow > 0) Txt(ex, by - 78, 260, 34, "ЗАМОРОЖЕН! " + Mathf.RoundToInt(Mathf.Clamp01(p.freeze) * 100f) + "%", 17, new Color(.56f, .84f, 1f));
 
@@ -548,24 +609,50 @@ public partial class Game
             Box(new Rect(x0, y0 + 77, 120f * p.sup, 3), sc);
             if (p.w.type == WType.Tesla)
             {
-                float ux = x0 - 60, uy = y0 - 130;
-                Box(new Rect(ux, uy, 180, 28), Panel);
-                Box(new Rect(ux + 2, uy + 22, 176f * (p.altCd > 0 ? 1f - p.altCd / 6f : 1f), 4), p.w.col);
-                Txt(ux, uy, 180, 22, p.altCd > 0 ? "Шаровая молния: " + Mathf.CeilToInt(p.altCd) + " с" : "ПКМ — шаровая молния", 13, p.w.col, TextAnchor.MiddleCenter);
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Box(new Rect(ux + 2, uy + 22, 256f * (p.altCd > 0 ? 1f - p.altCd / 6f : 1f), 4), p.w.col);
+                Txt(ux, uy, 260, 22, p.altCd > 0 ? "Шаровая молния: " + Mathf.CeilToInt(p.altCd) + " с" : "ПКМ — шаровая молния", 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.w.type == WType.Plasma && p.charge > 0)
+            {
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Box(new Rect(ux + 2, uy + 22, 256f * p.charge, 4), p.w.col);
+                Txt(ux, uy, 260, 22, p.charge >= 1f ? "ПОЛНЫЙ ЗАРЯД — отпусти!" : "Заряд " + Mathf.RoundToInt(p.charge * 100f) + "%", 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.w.type == WType.Laser && p.laserOn)
+            {
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Box(new Rect(ux + 2, uy + 22, 256f * p.charge, 4), p.w.col);
+                Txt(ux, uy, 260, 22, "Нагрев луча x" + (1f + 2.5f * p.charge).ToString("0.0"), 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.w.id == "scorpion" && p.locks.Count > 0)
+            {
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Txt(ux, uy, 260, 22, "Захвачено целей: " + p.locks.Count + "/3 — ЛКМ залп", 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.h.id == "ares" && p.overdriveT > 0)
+            {
+                float ux = x0 - 100, uy = y0 - 162;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Txt(ux, uy, 260, 22, "E — взорвать шар", 13, p.h.supCol, TextAnchor.MiddleCenter);
             }
             if (p.w.id == "hammer")
             {
-                float ux = x0 - 60, uy = y0 - 130;
-                Box(new Rect(ux, uy, 180, 28), Panel);
-                Txt(ux, uy, 180, 22, "ПКМ — усиленная пуля (2 патрона)", 13, p.w.col, TextAnchor.MiddleCenter);
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Txt(ux, uy, 260, 22, "ПКМ — усиленная пуля (2 патрона)", 13, p.w.col, TextAnchor.MiddleCenter);
             }
             if (p.h == Data.JuggHull)
             {
-                float ux = x0 - 60, uy = y0 - 130;
+                float ux = x0 - 100, uy = y0 - 130;
                 float uf = p.ultCd > 0 ? 1f - p.ultCd / 12f : Mathf.Clamp01(p.ultLock / 1.5f);
-                Box(new Rect(ux, uy, 180, 28), Panel);
-                Box(new Rect(ux + 2, uy + 22, 176f * uf, 4), new Color(1f, .6f, .1f));
-                Txt(ux, uy, 180, 22, p.ultCd > 0 ? "Ракеты: " + Mathf.CeilToInt(p.ultCd) + " с" : p.ultLock > 0 ? "ЗАХВАТ " + Mathf.RoundToInt(uf * 100f) + "%" : "ПКМ — захват всех", 13, new Color(1f, .75f, .3f), TextAnchor.MiddleCenter);
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Box(new Rect(ux + 2, uy + 22, 256f * uf, 4), new Color(1f, .6f, .1f));
+                Txt(ux, uy, 260, 22, p.ultCd > 0 ? "Ракеты: " + Mathf.CeilToInt(p.ultCd) + " с" : p.ultLock > 0 ? "ЗАХВАТ " + Mathf.RoundToInt(uf * 100f) + "%" : "ПКМ — захват всех", 13, new Color(1f, .75f, .3f), TextAnchor.MiddleCenter);
             }
         }
         DrawMinimap(p);
@@ -605,7 +692,7 @@ public partial class Game
         {
             Box(new Rect(0, VH / 2 - 70, vw, 130), new Color(0, 0, 0, .45f));
             Txt(0, VH / 2 - 62, vw, 50, p.killer != null && p.killer != p ? "Тебя уничтожил " + p.killer.name : "Ты сгорел", 34, new Color(1f, .54f, .48f), TextAnchor.MiddleCenter);
-            Txt(0, VH / 2 - 8, vw, 36, S.mode == GameMode.ELIM ? "Ждём конца раунда..." : "Возрождение через " + Mathf.Max(1, Mathf.CeilToInt(p.respT)), 22, Color.white, TextAnchor.MiddleCenter);
+            Txt(0, VH / 2 - 8, vw, 36, S.mode == GameMode.ELIM ? "Ждём конца раунда..." : S.mode == GameMode.BR ? "Ты выбыл: " + p.place + " место. Смотрим, кто возьмёт топ-1" : (S.mode == GameMode.INFECT && p.zombie ? "Ты заражён! Возрождение заразой через " : "Возрождение через ") + Mathf.Max(1, Mathf.CeilToInt(p.respT)), 22, Color.white, TextAnchor.MiddleCenter);
         }
 
         if (startHint > 0)
@@ -626,6 +713,11 @@ public partial class Game
             if (S.mode == GameMode.JTEAM) Txt(0, 140, vw, 30, "Береги синего джагера, вали красного — за каждое убийство очко команде", 18, c, TextAnchor.MiddleCenter);
             if (S.mode == GameMode.JUGG) Txt(0, 140, vw, 30, "Все против красного Джаггернаута: бейте его командой, не давайте себя переехать!", 18, c, TextAnchor.MiddleCenter);
             if (S.mode == GameMode.SURV) Txt(0, 140, vw, 30, "Отбей все волны: у команды общий запас жизней", 18, c, TextAnchor.MiddleCenter);
+            if (S.mode == GameMode.INFECT) Txt(0, 140, vw, 30, "Зелёные с когтями — зараза. Не подпускай их вплотную и продержись до конца таймера", 18, c, TextAnchor.MiddleCenter);
+            if (S.mode == GameMode.BR) Txt(0, 140, vw, 30, "Одна жизнь, зона сужается. Собирай дроп и останься последним", 18, c, TextAnchor.MiddleCenter);
+            if (S.mode == GameMode.VIP) Txt(0, 140, vw, 30, "Прикрывай своего VIP (жёлтая метка) и вали VIP красных", 18, c, TextAnchor.MiddleCenter);
+            if (S.mode == GameMode.TAGS) Txt(0, 140, vw, 30, "Убил — подбери жетон врага, иначе очко не засчитано. Свои жетоны тоже подбирай", 18, c, TextAnchor.MiddleCenter);
+            if (S.mode == GameMode.DEMON) Txt(0, 140, vw, 30, "Демон летает над стенами. Прячься от пламени за укрытиями и уходи из огненных кругов", 18, c, TextAnchor.MiddleCenter);
         }
 
         if (Inp.Held(K.Tab)) { Box(new Rect(vw / 2 - 340, 150, 680, 60 + tanks.Count * 28 + TeamExtra()), new Color(.03f, .05f, .08f, .9f)); DrawTable(vw / 2 - 330, 156, 660, sorted); }
@@ -654,6 +746,14 @@ public partial class Game
             Box(new Rect(mx + w.x * ms, my + w.y * ms, w.w * ms, w.h * ms), new Color(.4f, .46f, .55f));
         }
         foreach (var cp in cps) Box(new Rect(mx + cp.pos.x * ms - 5, my + cp.pos.y * ms - 5, 10, 10), cp.owner >= 0 ? Data.TeamCol(cp.owner) : Gray);
+        if (S.mode == GameMode.BR)
+            for (int i = 0; i < 72; i++)
+            {
+                Vector2 zp = ZoneCenter + M.Dir(i * M.TAU / 72f) * ZoneRadius;
+                if (zp.x < 0 || zp.y < 0 || zp.x > Arena.W || zp.y > Arena.H) continue;
+                Box(new Rect(mx + zp.x * ms - 1.5f, my + zp.y * ms - 1.5f, 3, 3), new Color(1f, .3f, .2f));
+            }
+        foreach (var tg in tags) Box(new Rect(mx + tg.pos.x * ms - 3, my + tg.pos.y * ms - 3, 6, 6), Data.TeamCol(tg.team));
         foreach (var f in flags) Box(new Rect(mx + f.pos.x * ms - 4, my + f.pos.y * ms - 4, 8, 8), Data.TeamCol(f.team));
         foreach (var pu in pus)
         {
@@ -664,8 +764,10 @@ public partial class Game
         foreach (var t in tanks)
         {
             if (!t.alive) continue;
-            Color c = t == p ? Color.white : (Enemy(p, t) ? Enemy_Red : Ally_Green);
-            float s = t == p ? 7 : 5;
+            bool rv = reveal[p.team >= 0 ? p.team : 2] > 0;
+            if (t.stealthT > 0 && Enemy(p, t) && !rv) continue;
+            Color c = t == p ? Color.white : t.vip ? Data.VipCol : (Enemy(p, t) ? Enemy_Red : Ally_Green);
+            float s = t == p ? 7 : t.isDemon ? 12 : t.vip ? 8 : 5;
             Box(new Rect(mx + t.pos.x * ms - s / 2, my + t.pos.y * ms - s / 2, s, s), c);
         }
     }
@@ -738,6 +840,22 @@ public partial class Game
         {
             title = survWin ? "ДЖАГЕРНАУТ ПОВЕРЖЕН!" : "ДЖАГЕРНАУТ ВЫСТОЯЛ";
             sub = survWin ? "Команда завалила махину — красавцы" : "Время вышло, махина всех переехала";
+        }
+        else if (S.mode == GameMode.INFECT)
+        {
+            title = survWin ? "ВЫЖИВШИЕ ВЫСТОЯЛИ!" : "ЗАРАЗА ПОБЕДИЛА";
+            sub = (player.zombie ? "Тебя заразили" : "Ты не дал себя заразить, красава") + "  ·  выжили " + score[0] + " из " + (score[0] + score[1]);
+        }
+        else if (S.mode == GameMode.BR)
+        {
+            bool top = player.alive && sorted[0] == player;
+            title = top ? "ТОП-1! ПОБЕДА!" : "КОРОЛЕВСКАЯ БИТВА ОКОНЧЕНА";
+            sub = top ? "Последний на поле — ты, брат" : "Твоё место: " + (player.alive ? 1 + sorted.IndexOf(player) : player.place) + "  ·  победил " + sorted[0].name;
+        }
+        else if (S.mode == GameMode.DEMON)
+        {
+            title = survWin ? "ДЕМОН ПОВЕРЖЕН!" : "ДЕМОН ВЫСТОЯЛ";
+            sub = survWin ? "Рейд пройден — команда легенд" : "Время вышло, демон пирует на обломках";
         }
         else if (S.mode == GameMode.SURV)
         {

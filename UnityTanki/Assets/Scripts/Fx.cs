@@ -476,6 +476,10 @@ public static class Sfx
         Add("sledge", .45f, .05f, Tone(70, 30, 1f, 7), Noise(.4f, 20f, .35f), Tone(220, 90, .5f, 14));
         Add("lock", .12f, 0f, Tone(1600, 1600, .6f, 25));
         Add("thud", .35f, .1f, Tone(110, 40, 1f, 10), Noise(.5f, 30, .3f));
+        Add("harpoon", .45f, .1f, Noise(.7f, 25f, .5f), Tone(600, 160, .5f, 9, 1), Tone(1800, 900, .25f, 18, 3));
+        Add("plasma", .7f, .25f, Tone(220, 70, .9f, 5), Tone(880, 180, .4f, 7, 3, 0f, .6f), Noise(.35f, 14f, .25f));
+        Add("laser", .2f, 0f, Tone(2200, 2350, .35f, 6, 3), Tone(1100, 1170, .25f, 6, 1), Noise(.1f, 40f, .9f));
+        Add("swarm", .55f, .15f, Tone(500, 1400, .4f, 6, 2, 0f, .7f), Tone(520, 1500, .3f, 7, 2, .08f, .7f), Noise(.4f, 12f, .4f));
     }
 
     static AudioClip Clip(string id)

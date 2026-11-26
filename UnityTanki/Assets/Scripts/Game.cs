@@ -28,6 +28,11 @@ public class Settings
         if (m == GameMode.JTEAM) return new[] { 3, 5, 8 };
         if (m == GameMode.BOMB || m == GameMode.PAYLOAD) return new[] { 2, 3, 5 };
         if (m == GameMode.FOOTBALL) return new[] { 3, 5, 10 };
+        if (m == GameMode.INFECT) return new[] { 120, 180, 240 };
+        if (m == GameMode.BR) return new[] { 90, 150, 240 };
+        if (m == GameMode.VIP) return new[] { 3, 5, 8 };
+        if (m == GameMode.TAGS) return new[] { 15, 25, 40 };
+        if (m == GameMode.DEMON) return new[] { 1500, 2500, 4000 };
         return new[] { 10, 15, 25 };
     }
     public static string LimitLabel(GameMode m)
@@ -43,17 +48,22 @@ public class Settings
         if (m == GameMode.JTEAM) return "Убийств вражеского джагера до победы";
         if (m == GameMode.BOMB || m == GameMode.PAYLOAD) return "Раундов до победы";
         if (m == GameMode.FOOTBALL) return "Голов до победы";
+        if (m == GameMode.INFECT) return "Продержаться выжившим, с";
+        if (m == GameMode.BR) return "Время сужения зоны, с";
+        if (m == GameMode.VIP) return "Убитых VIP до победы";
+        if (m == GameMode.TAGS) return "Жетонов до победы";
+        if (m == GameMode.DEMON) return "HP демона на каждого охотника";
         return "Убийств до победы";
     }
-    public static bool IsTeam(GameMode m) { return m != GameMode.DM && m != GameMode.ARMS && m != GameMode.SLEDGE; }
-    public static readonly string[] ArmsOrder = { "smoky", "twins", "thunder", "ricochet", "vulcan", "hammer", "fire", "freeze", "isida", "striker", "tsunami", "scorpion", "rail", "shaft", "magnum" };
+    public static bool IsTeam(GameMode m) { return m != GameMode.DM && m != GameMode.ARMS && m != GameMode.SLEDGE && m != GameMode.BR; }
+    public static readonly string[] ArmsOrder = { "smoky", "twins", "thunder", "ricochet", "vulcan", "hammer", "harpoon", "fire", "freeze", "isida", "laser", "striker", "tsunami", "swarm", "scorpion", "plasma", "rail", "shaft", "magnum" };
     public void Load()
     {
         wk = PlayerPrefs.GetString("mt_wk", wk);
         hk = PlayerPrefs.GetString("mt_hk", hk);
         diff = Mathf.Clamp(PlayerPrefs.GetInt("mt_diff2", diff), 0, 2);
         bots = Mathf.Clamp(PlayerPrefs.GetInt("mt_bots2", 9), 2, 12);
-        mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt("mt_mode", (int)mode), 0, 14);
+        mode = (GameMode)Mathf.Clamp(PlayerPrefs.GetInt("mt_mode", (int)mode), 0, System.Enum.GetValues(typeof(GameMode)).Length - 1);
         limit = PlayerPrefs.GetInt("mt_limit", limit);
         sens = Mathf.Clamp(PlayerPrefs.GetFloat("mt_sens", sens), .8f, 4.5f);
         map = Mathf.Clamp(PlayerPrefs.GetInt("mt_map", map), 0, Arena.Maps.Length - 1);
@@ -96,6 +106,7 @@ public class Proj
     public bool crit;
     public Color col;
     public Transform vis;
+    public float splashR, y; public bool air, init;
 }
 public class BeamVis { public LineRenderer a, b; public float life, max, w; }
 public class Pickup { public PUT type; public Vector2 pos; public float t, y = 1.4f; public bool landed = true; public GameObject go, chute, beam; }
@@ -128,7 +139,7 @@ public partial class Game : MonoBehaviour
     List<Wreck> wrecks = new List<Wreck>();
     Transform marksRoot; Transform[] marks = new Transform[220]; int markIdx; Transform[] scorch = new Transform[36]; int scorchIdx;
     Dictionary<Tank, Vector2> lastMark = new Dictionary<Tank, Vector2>();
-    class Bomb { public Vector2 pos; public float t; public Transform vis; public Tank owner; }
+    class Bomb { public Vector2 pos; public float t; public Transform vis; public Tank owner; public bool pull; }
     List<Bomb> bombs = new List<Bomb>();
     float[] reveal = new float[3];
     int nadeAim = -1;
@@ -282,6 +293,18 @@ public partial class Game : MonoBehaviour
         new Atmo { sky = Cl(.3f,.62f,.8f), ground = Cl(.5f,.42f,.28f), ambSky = Cl(.55f,.68f,.72f), ambEq = Cl(.5f,.46f,.36f), ambGnd = Cl(.34f,.28f,.2f), fog = Cl(.5f,.6f,.55f), sun = Cl(1f,.9f,.7f), fill = Cl(.4f,.85f,.8f), tint = Cl(1.05f,1.02f,.9f), shadows = Cl(.03f,.05f,.04f), exp = 1.1f, dens = .002f, sunI = 1.25f, fillI = .35f, sunPitch = 55, sunYaw = -20, thick = 1f, bloom = .55f, sat = 1.1f, expo = 1.02f },
         new Atmo { sky = Cl(.6f,.3f,.22f), ground = Cl(.18f,.1f,.08f), ambSky = Cl(.55f,.4f,.36f), ambEq = Cl(.4f,.28f,.24f), ambGnd = Cl(.16f,.1f,.09f), fog = Cl(.3f,.16f,.12f), sun = Cl(1f,.6f,.4f), fill = Cl(.4f,.5f,.9f), tint = Cl(1.08f,.95f,.9f), shadows = Cl(.05f,.02f,.03f), exp = .9f, dens = .0024f, sunI = 1.15f, fillI = .3f, sunPitch = 26, sunYaw = 110, thick = 1.6f, bloom = .8f, sat = 1.12f, expo = 1.05f },
         new Atmo { sky = Cl(.5f,.6f,.85f), ground = Cl(.3f,.34f,.42f), ambSky = Cl(.58f,.64f,.8f), ambEq = Cl(.44f,.48f,.58f), ambGnd = Cl(.26f,.28f,.34f), fog = Cl(.52f,.58f,.72f), sun = Cl(.95f,.95f,1f), fill = Cl(.75f,.6f,1f), tint = Cl(.97f,.98f,1.06f), shadows = Cl(.03f,.03f,.09f), exp = 1.05f, dens = .0016f, sunI = 1.15f, fillI = .4f, sunPitch = 45, sunYaw = -80, thick = .9f, bloom = .6f, sat = 1.08f, expo = 1.03f },
+        // Вулкан: багровое небо, дым
+        new Atmo { sky = Cl(.6f,.18f,.08f), ground = Cl(.16f,.06f,.04f), ambSky = Cl(.55f,.3f,.24f), ambEq = Cl(.4f,.2f,.15f), ambGnd = Cl(.18f,.08f,.06f), fog = Cl(.25f,.08f,.05f), sun = Cl(1f,.5f,.25f), fill = Cl(1f,.3f,.1f), tint = Cl(1.12f,.92f,.82f), shadows = Cl(.08f,.02f,.01f), exp = .8f, dens = .0045f, sunI = 1.05f, fillI = .55f, sunPitch = 30, sunYaw = 70, thick = 2f, bloom = 1f, sat = 1.15f, expo = 1.06f },
+        // Порт: морское утро
+        new Atmo { sky = Cl(.38f,.55f,.78f), ground = Cl(.2f,.26f,.32f), ambSky = Cl(.55f,.64f,.78f), ambEq = Cl(.4f,.46f,.55f), ambGnd = Cl(.2f,.22f,.27f), fog = Cl(.45f,.55f,.66f), sun = Cl(1f,.92f,.8f), fill = Cl(.5f,.7f,1f), tint = Cl(.96f,1f,1.06f), shadows = Cl(.02f,.04f,.08f), exp = 1.05f, dens = .0028f, sunI = 1.15f, fillI = .4f, sunPitch = 34, sunYaw = -40, thick = 1f, bloom = .6f, sat = 1.08f, expo = 1.03f },
+        // Руины: пыльный закат
+        new Atmo { sky = Cl(.62f,.46f,.32f), ground = Cl(.18f,.14f,.1f), ambSky = Cl(.58f,.5f,.4f), ambEq = Cl(.42f,.35f,.28f), ambGnd = Cl(.17f,.14f,.11f), fog = Cl(.36f,.28f,.2f), sun = Cl(1f,.78f,.55f), fill = Cl(.45f,.55f,.8f), tint = Cl(1.06f,.99f,.9f), shadows = Cl(.05f,.03f,.02f), exp = .95f, dens = .0034f, sunI = 1.15f, fillI = .3f, sunPitch = 24, sunYaw = 120, thick = 1.5f, bloom = .7f, sat = 1.06f, expo = 1.05f },
+        // Мост: прохладный день
+        new Atmo { sky = Cl(.35f,.55f,.9f), ground = Cl(.18f,.24f,.34f), ambSky = Cl(.55f,.66f,.86f), ambEq = Cl(.4f,.48f,.6f), ambGnd = Cl(.18f,.22f,.28f), fog = Cl(.4f,.52f,.7f), sun = Cl(.98f,.96f,.9f), fill = Cl(.5f,.75f,1f), tint = Cl(.96f,1.01f,1.07f), shadows = Cl(.02f,.04f,.09f), exp = 1.05f, dens = .0022f, sunI = 1.2f, fillI = .4f, sunPitch = 52, sunYaw = 10, thick = .9f, bloom = .55f, sat = 1.1f, expo = 1.03f },
+        // Космодром: ночь и прожекторы
+        new Atmo { sky = Cl(.1f,.12f,.25f), ground = Cl(.05f,.05f,.1f), ambSky = Cl(.3f,.34f,.55f), ambEq = Cl(.22f,.24f,.36f), ambGnd = Cl(.08f,.08f,.12f), fog = Cl(.06f,.07f,.14f), sun = Cl(.75f,.82f,1f), fill = Cl(1f,.5f,.3f), tint = Cl(.95f,.98f,1.12f), shadows = Cl(.02f,.02f,.1f), exp = .6f, dens = .0026f, sunI = .85f, fillI = .55f, sunPitch = 48, sunYaw = -140, thick = .7f, bloom = 1.1f, sat = 1.12f, expo = 1.1f },
+        // Джунгли: влажная зелень
+        new Atmo { sky = Cl(.3f,.5f,.35f), ground = Cl(.08f,.14f,.08f), ambSky = Cl(.42f,.58f,.42f), ambEq = Cl(.3f,.42f,.28f), ambGnd = Cl(.1f,.16f,.09f), fog = Cl(.2f,.32f,.2f), sun = Cl(1f,.95f,.75f), fill = Cl(.4f,.8f,.5f), tint = Cl(.95f,1.06f,.94f), shadows = Cl(.02f,.06f,.03f), exp = .9f, dens = .0048f, sunI = 1.05f, fillI = .4f, sunPitch = 60, sunYaw = 40, thick = 1.1f, bloom = .75f, sat = 1.14f, expo = 1.05f },
     };
 
     void ApplyAtmosphere(int map)
@@ -357,6 +380,11 @@ public partial class Game : MonoBehaviour
         mines.Clear();
         foreach (var ob in orbs) if (ob.vis != null) Destroy(ob.vis.gameObject);
         orbs.Clear();
+        for (int i = hooks.Count - 1; i >= 0; i--) EndHook(i);
+        foreach (var ab in aresBalls) if (ab.vis != null) Destroy(ab.vis.gameObject);
+        aresBalls.Clear();
+        foreach (var sw in shields) if (sw.vis != null) Destroy(sw.vis.gameObject);
+        shields.Clear(); tags.Clear(); demon = null;
         if (marksRoot != null) Destroy(marksRoot.gameObject);
         marksRoot = null; markIdx = 0; scorchIdx = 0; System.Array.Clear(marks, 0, marks.Length); System.Array.Clear(scorch, 0, scorch.Length);
         if (modeRoot != null) Destroy(modeRoot.gameObject);
@@ -380,7 +408,7 @@ public partial class Game : MonoBehaviour
         if (preview != null) { Destroy(preview.root.gameObject); preview = null; }
 
         time = 0; matchT = TIME_LIMIT; puTimer = 3f; ended = false; score[0] = score[1] = 0; cpAcc = 0;
-        if (S.mode == GameMode.SURV) matchT = 1800f; else if (S.mode == GameMode.ELIM) matchT = 900f; else if (S.mode == GameMode.ARMS) matchT = 600f; else if (S.mode == GameMode.JUGG || S.mode == GameMode.JUGP) matchT = 300f; else if (S.mode == GameMode.JTEAM) matchT = 420f; else if (S.mode == GameMode.BOMB || S.mode == GameMode.PAYLOAD) matchT = 1500f; else if (S.mode == GameMode.FOOTBALL) matchT = 600f;
+        if (S.mode == GameMode.SURV) matchT = 1800f; else if (S.mode == GameMode.ELIM) matchT = 900f; else if (S.mode == GameMode.ARMS) matchT = 600f; else if (S.mode == GameMode.JUGG || S.mode == GameMode.JUGP) matchT = 300f; else if (S.mode == GameMode.JTEAM) matchT = 420f; else if (S.mode == GameMode.BOMB || S.mode == GameMode.PAYLOAD) matchT = 1500f; else if (S.mode == GameMode.FOOTBALL) matchT = 600f; else if (S.mode == GameMode.INFECT) matchT = S.limit; else if (S.mode == GameMode.BR) matchT = 900f; else if (S.mode == GameMode.VIP || S.mode == GameMode.TAGS) matchT = 600f; else if (S.mode == GameMode.DEMON) matchT = 480f;
         reveal[0] = reveal[1] = reveal[2] = 0; jugg = jugg2 = null; nadeAim = -1; ballCarrier = null; ballGo = null; atkTeam = 0; bombCarrier = null; bombPlanted = false; cartPath = null; wave = 0; lives = 12; round = 1; waveT = 4f; roundEnding = false; survWin = false; hillIdx = 0; hillT = 40f;
         bool team = Settings.IsTeam(S.mode);
         tanksRoot = new GameObject("Tanks").transform;
@@ -396,13 +424,14 @@ public partial class Game : MonoBehaviour
         var names = new List<string>(Data.BotNames);
         for (int i = names.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); var tmp = names[i]; names[i] = names[j]; names[j] = tmp; }
         int nb = S.bots;
-        if (team && S.mode != GameMode.JUGG && S.mode != GameMode.JUGP && nb % 2 == 0) nb++;   // составы команд равны
+        if (team && S.mode != GameMode.JUGG && S.mode != GameMode.JUGP && S.mode != GameMode.INFECT && S.mode != GameMode.DEMON && nb % 2 == 0) nb++;   // составы команд равны
         if (S.mode == GameMode.JUGG) nb = Mathf.Max(2, S.bots);
         if (S.mode == GameMode.JUGP) nb = Mathf.Max(4, S.bots);
         if (S.mode == GameMode.SURV) nb = Mathf.Max(1, S.bots / 2);   // союзники; враги идут волнами
+        int nz = Mathf.Max(1, (nb + 1) / 5);   // Зараза: стартовые заражённые
         for (int i = 0; i < nb; i++)
         {
-            int tm = S.mode == GameMode.JUGP ? 1 : S.mode == GameMode.SURV || S.mode == GameMode.JUGG ? 0 : team ? (i % 2 == 0 ? 1 : 0) : -1;
+            int tm = S.mode == GameMode.JUGP ? 1 : S.mode == GameMode.SURV || S.mode == GameMode.JUGG || S.mode == GameMode.DEMON ? 0 : S.mode == GameMode.INFECT ? (i < nz ? 1 : 0) : team ? (i % 2 == 0 ? 1 : 0) : -1;
             Color col;
             if (tm < 0) col = Color.HSVToRGB((i * .13f + .03f) % 1f, .7f, .85f);
             else if (tm == 1) col = Color.HSVToRGB((.98f + i * .01f) % 1f, .75f, .8f);
@@ -435,12 +464,14 @@ public partial class Game : MonoBehaviour
         if (S.mode == GameMode.SLEDGE) foreach (var t in tanks) t.w = Data.Weapon("sledge");
         if (S.mode == GameMode.ARMS) foreach (var t in tanks) t.w = Data.Weapon(Settings.ArmsOrder[0]);
         BuildModeObjects();
+        ModeSetup();
         foreach (var t in tanks)
         {
             t.Build(tanksRoot);
             t.SetRing(Enemy(player, t) ? Enemy_Red : Ally_Green, t != player);
             Spawn(t);
         }
+        ModePostSpawn();
         for (int i = 0; i < 4; i++) inv[i] = 50;
         for (int i = 4; i < 9; i++) inv[i] = 30;
         inv[9] = 50;
@@ -563,6 +594,7 @@ public partial class Game : MonoBehaviour
         t.hull = M.AngTo(best, new Vector2(Arena.W / 2, Arena.H / 2)); t.tur = t.hull; t.inAim = t.hull;
         t.hp = t.maxhp; t.alive = true; t.cd = .8f; t.cdMax = .8f; t.charge = 0; t.rc = 0; t.spin = 0; t.beamT = null; t.ammo = t.w.mag; t.freeze = 0; t.iceT = t.iceCd = 0;
         t.fxDD = t.fxArmor = t.fxSpeed = t.fxSlow = t.fxBurn = 0; t.over = t.fxOD = t.fxRage = t.stun = t.fxImm = t.fxPierce = t.domeT = t.supLock = 0; t.sup = .3f; t.fxInv = 2.5f;
+        t.lift = 0; t.jumpT = t.flyT = t.ramT = t.stealthT = 0; t.locks.Clear(); t.laserOn = false; t.lockT = null; t.lockTime = 0; t.lockGrace = 0;
         if (t.ai != null) t.ai.Reset();
         if (t == player) camYaw = t.hull;
         Fx.I.Burst(M.V3(t.pos, 1f), 14, new Color(.6f, .9f, 1f), 9f, .6f, .4f);
@@ -662,17 +694,18 @@ public partial class Game : MonoBehaviour
         for (int ri = 0; ri < 3; ri++) reveal[ri] = Mathf.Max(0, reveal[ri] - dt);
         for (int ci = 0; ci < 10; ci++) invCd[ci] = Mathf.Max(0, invCd[ci] - dt);
         puTimer -= dt;
-        if (puTimer <= 0) { puTimer = 8f + Random.value * 4f; SpawnPU(true); }
+        if (puTimer <= 0) { puTimer = S.mode == GameMode.BR ? 3.5f + Random.value * 2f : 8f + Random.value * 4f; SpawnPU(true); }
         PlayerInput(dt);
 
         for (int i = 0; i < tanks.Count; i++)
         {
             var t = tanks[i];
-            if (!t.alive) { t.respT -= dt; if (t.respT <= 0 && !ended && S.mode != GameMode.ELIM && !((S.mode == GameMode.SURV || S.mode == GameMode.JUGG) && t.team == 1)) Spawn(t); continue; }
-            if (t.ai != null) { t.ai.Think(t, dt); t.nadeT -= dt; if (t.nadeT <= 0) { t.nadeT = Random.Range(9f, 16f); BotNade(t); } }
+            if (!t.alive) { t.respT -= dt; if (t.respT <= 0 && CanRespawn(t)) Spawn(t); continue; }
+            if (t.isDemon) DemonThink(t, dt);
+            else if (t.ai != null) { t.ai.Think(t, dt); t.nadeT -= dt; if (t.nadeT <= 0) { t.nadeT = Random.Range(9f, 16f); if (!t.zombie) BotNade(t); } }
             t.fxDD = Mathf.Max(0, t.fxDD - dt); t.fxArmor = Mathf.Max(0, t.fxArmor - dt);
             t.fxSpeed = Mathf.Max(0, t.fxSpeed - dt); t.fxSlow = Mathf.Max(0, t.fxSlow - dt);
-            t.stun = Mathf.Max(0, t.stun - dt); t.fxImm = Mathf.Max(0, t.fxImm - dt); t.fxPierce = Mathf.Max(0, t.fxPierce - dt); t.supLock = Mathf.Max(0, t.supLock - dt);
+            t.stealthT = Mathf.Max(0, t.stealthT - dt); t.stun = Mathf.Max(0, t.stun - dt); t.fxImm = Mathf.Max(0, t.fxImm - dt); t.fxPierce = Mathf.Max(0, t.fxPierce - dt); t.supLock = Mathf.Max(0, t.supLock - dt);
             if (t.domeT > 0) { t.domeT -= dt; if ((int)(time * 2f) != (int)((time - dt) * 2f)) Fx.I.Ring3(M.V3(t.pos), 12f, .6f, new Color(.7f, .8f, 1f)); }
             t.fxOD = Mathf.Max(0, t.fxOD - dt); t.fxRage = Mathf.Max(0, t.fxRage - dt); t.over = t.over > 0 ? Mathf.Max(0, t.over - t.maxhp * .012f * dt) : 0;
             t.sup = Mathf.Min(1f, t.sup + dt / 25f);
@@ -685,7 +718,7 @@ public partial class Game : MonoBehaviour
             t.iceT = Mathf.Max(0, t.iceT - dt); t.iceCd = Mathf.Max(0, t.iceCd - dt);
             if (t.iceT > 0 && t.freeze < .6f) t.freeze = .6f;
             UpdateOverdrive(t, dt);
-            if (t.h == Data.JuggHull) t.fxImm = 1f;   // джагер не горит и не замерзает
+            if (t.h == Data.JuggHull || t.isDemon) t.fxImm = 1f;   // джагер и демон не горят и не замерзают
             if (t.fxImm > 0) { t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.iceT = 0; t.stun = 0; }
             if (t.fxBurn > 0)
             {
@@ -697,6 +730,7 @@ public partial class Game : MonoBehaviour
             if (t.hp < t.maxhp * .35f && Random.value < .25f)
                 Fx.I.Spawn(M.V3(t.pos, 1.6f), new Vector3(Random.Range(-.6f, .6f), 2.2f, Random.Range(-.6f, .6f)), new Color(.2f, .2f, .2f), .9f, .7f);
             MoveTank(t, dt);
+            UpdLift(t, dt);
             LeaveMarks(t);
             if (Mathf.Abs(t.spd) > 3f && Random.value < .35f)
             {
@@ -712,7 +746,10 @@ public partial class Game : MonoBehaviour
         UpdBombs(dt);
         UpdNades(dt);
         UpdOrbs(dt);
+        UpdHooks(dt);
+        UpdOdObjects(dt);
         UpdModes(dt);
+        UpdModes2(dt);
         Separate();   // после отбросов взрывами и выстрелами тоже разводим танки
         UpdVisuals(dt);
 
@@ -776,18 +813,42 @@ public partial class Game : MonoBehaviour
     }
 
     // ================= движение =================
+    bool CanRespawn(Tank t)
+    {
+        if (ended || S.mode == GameMode.ELIM || S.mode == GameMode.BR) return false;
+        if ((S.mode == GameMode.SURV || S.mode == GameMode.JUGG || S.mode == GameMode.DEMON) && t.team == 1) return false;
+        return true;
+    }
+
+    void TurnTurret(Tank t, float dt)
+    {
+        float da = M.AngDiff(t.tur, t.inAim);
+        float ts = t.isPlayer ? 6.5f : t.ai.D.turn;
+        if (t.w.type == WType.Shaft && t.charge > 0) ts *= .45f;
+        if (t.w.type == WType.Rail && t.rc > 0) ts *= .5f;
+        if (t.w.type == WType.Vulcan && t.inFire && t.spin > .1f) ts *= .7f;
+        if (t.w.type == WType.Laser && t.laserOn) ts *= .75f;
+        t.tur += Mathf.Clamp(da, -ts * dt, ts * dt);
+    }
+
     void MoveTank(Tank t, float dt)
     {
         UpdateOverdrive(t, 0f);
+        if (t.jumpT > 0) { JumpStep(t, dt); TurnTurret(t, dt); return; }
         var h = t.h;
         float sm = 1f;
+        if (t.zombie) sm *= 1.18f;
+        if (t.ramT > 0) sm *= 2.4f;
+        if (t.flyT > 0) sm *= 1.35f;
+        if (t.isDemon && demonPhase >= 2) sm *= 1.3f;
+        if (t.ramT > 0 && t.inF <= 0) t.inF = 1f;   // таран: только вперёд
         if (t.fxSpeed > 0) sm *= 1.5f;
         if (t.fxOD > 0) sm *= 1.7f;
         if (t.drone == 4) sm *= 1.1f;
         if (t.fxSlow > 0) sm *= t.iceT > 0 ? 0f : Mathf.Lerp(.8f, .12f, t.freeze);   // полная заморозка = приморожен к месту
         if (Carrying(t)) sm *= .9f;
         if (t.stun > 0) sm = 0f;
-        float slowT = (t.w.type == WType.Shaft && t.charge > 0) ? .2f : 1f;
+        float slowT = ((t.w.type == WType.Shaft || t.w.type == WType.Plasma) && t.charge > 0) ? (t.w.type == WType.Plasma ? .6f : .2f) : 1f;
         if (t.w.type == WType.Vulcan && t.inFire && t.spin > .1f) slowT *= .55f;
         t.hull += t.inT * h.turn * dt * (t.stun > 0 ? 0f : 1f) * (t.fxSlow > 0 ? (t.iceT > 0 ? 0f : Mathf.Lerp(.7f, .15f, t.freeze)) : 1f) * (t.fxSpeed > 0 ? 1.25f : 1f);
         float target = t.inF * h.spd * sm * (t.inF < 0 ? .7f : 1f) * slowT;
@@ -798,12 +859,7 @@ public partial class Game : MonoBehaviour
         t.vel = Vector2.Lerp(t.vel, moved / Mathf.Max(dt, .0001f), .25f);
         t.trk += Vector2.Dot(moved, M.Dir(t.hull));
 
-        float da = M.AngDiff(t.tur, t.inAim);
-        float ts = t.isPlayer ? 6.5f : t.ai.D.turn;
-        if (t.w.type == WType.Shaft && t.charge > 0) ts *= .45f;
-        if (t.w.type == WType.Rail && t.rc > 0) ts *= .5f;
-        if (t.w.type == WType.Vulcan && t.inFire && t.spin > .1f) ts *= .7f;
-        t.tur += Mathf.Clamp(da, -ts * dt, ts * dt);
+        TurnTurret(t, dt);
     }
 
     // лечение: доля от максимума, но не больше cap (джагера аптечками не отхилить)
@@ -839,6 +895,7 @@ public partial class Game : MonoBehaviour
     // если танк всё же оказался внутри стены или за краем карты — вытаскиваем на свободное место
     void Unstuck(Tank t)
     {
+        if (t.Airborne) return;
         bool bad = t.pos.x < 0 || t.pos.y < 0 || t.pos.x > Arena.W || t.pos.y > Arena.H || InWall(t.pos, .1f);
         if (!bad) return;
         for (int r = 1; r <= 16; r++)
@@ -859,6 +916,12 @@ public partial class Game : MonoBehaviour
     {
         float rc = HullRad(t), off = HullOff(t);
         Vector2 d = M.Dir(t.hull);
+        if (t.Airborne)   // летит над стенами: держим только в границах карты
+        {
+            t.pos.x = Mathf.Clamp(t.pos.x, rc + 1f, Arena.W - rc - 1f);
+            t.pos.y = Mathf.Clamp(t.pos.y, rc + 1f, Arena.H - rc - 1f);
+            return;
+        }
         for (int it = 0; it < 3; it++)
         {
             float mx = 0, my = 0;
@@ -895,7 +958,7 @@ public partial class Game : MonoBehaviour
                 for (int j = i + 1; j < tanks.Count; j++)
                 {
                     var a = tanks[i]; var b = tanks[j];
-                    if (!a.alive || !b.alive) continue;
+                    if (!a.alive || !b.alive || a.NoCollide || b.NoCollide) continue;
                     float reach = a.h.len * a.h.scale * .5f + b.h.len * b.h.scale * .5f;
                     if ((b.pos - a.pos).sqrMagnitude > reach * reach) continue;
                     float ra = HullRad(a), rb = HullRad(b), oa = HullOff(a), ob = HullOff(b);
@@ -918,13 +981,19 @@ public partial class Game : MonoBehaviour
     }
 
     // ================= урон =================
-    public float Hurt(Tank t, float amt, Tank att, bool cont = false)
+    public float Hurt(Tank t, float amt, Tank att, bool cont = false, bool pierceShot = false)
     {
         if (!t.alive || t.fxInv > 0) return 0f;
         if (att != null && att != t && !Enemy(att, t)) return 0f;
         if (att != null && att.fxDD > 0) amt *= 2f;
         if (att != null && att.ai != null && att.h != Data.JuggHull) amt *= att.ai.D.dmg;
-        bool pierce = att != null && (att.fxPierce > 0 || att.aug == 9);
+        bool pierce = pierceShot || (att != null && (att.fxPierce > 0 || att.aug == 9));
+        if (att != null && att != t && att.stealthT > 0)   // удар из тени Хорнета: x3 и выход из стелса
+        {
+            if (!cont) { amt *= 3f; if (att == player) Pop(t.pos, "ИЗ ТЕНИ x3!", att.h.supCol, true); Fx.I.Burst(M.V3(t.pos, 1.4f), 20, att.h.supCol, 12f, .5f, .4f); }
+            att.stealthT = 0;
+        }
+        if (t.ramT > 0) amt *= .5f;
         if (att != null && att.aug == 3) amt *= 1.2f; else if (att != null && att.aug == 4) amt *= .9f;
         else if (att != null && att.aug == 8) amt *= 1.6f; else if (att != null && att.aug == 12) amt *= 1.25f;
         else if (att != null && att.aug == 7 && !cont && att != t && ++att.augCnt % 3 == 0)
@@ -979,7 +1048,7 @@ public partial class Game : MonoBehaviour
             }
             if (att.aug == 2) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .12f);
             else if (att.aug == 12) att.hp = Mathf.Min(att.maxhp, att.hp + amt * .35f);
-            if (att.aug == 11 && !cont && t.hp > 0 && t.hp < t.maxhp * .25f && t.h != Data.JuggHull)
+            if (att.aug == 11 && !cont && t.hp > 0 && t.hp < t.maxhp * .25f && t.h != Data.JuggHull && !t.isDemon)
             {
                 t.hp = 0; Fx.I.Burst(M.V3(t.pos, 1.4f), 16, new Color(1f, .15f, .15f), 12f, .6f, .4f);
             }
@@ -1015,6 +1084,7 @@ public partial class Game : MonoBehaviour
         t.overdriveT = 0;
         if (t == player) System.Array.Clear(invCd, 0, 10);   // после смерти расходники откатываются сразу
         t.alive = false; t.deaths++; t.respT = 3f; t.killer = att; t.beamT = null; t.charge = 0; t.rc = 0; t.firing = false;
+        t.flyT = t.jumpT = t.ramT = t.stealthT = 0; t.lift = 0; t.locks.Clear(); t.laserOn = false;
         DropFlags(t);
         bool by = att != null && att != t;
         if (by) att.kills++;
@@ -1034,7 +1104,7 @@ public partial class Game : MonoBehaviour
         if (feed.Count > 6) feed.RemoveAt(6);
         Explosion(t.pos, 4.5f, t.color);
         SpawnWreck(t);
-        if (t.h == Data.JuggHull)
+        if (t.h == Data.JuggHull || t.isDemon)
         {
             Explosion(t.pos, 14f, new Color(1f, .35f, .1f));
             Fx.I.Ring3(M.V3(t.pos), 15f, .8f, new Color(1f, .5f, .1f));
@@ -1050,7 +1120,7 @@ public partial class Game : MonoBehaviour
                 if (o.alive && dv.magnitude > .01f) { Shove(o, dv / dv.magnitude * 12f * k); }
             }
         }
-        if (Random.value < .4f && pus.Count < 14)   // лут с убитого
+        if (Random.value < (S.mode == GameMode.BR ? 1f : .4f) && pus.Count < 14)   // лут с убитого
         {
             Vector2 q = t.pos; Arena.ResolveWalls(ref q, 1.2f);
             var lp = MakePickup(q, Bag[Random.Range(0, Bag.Length)], false);
@@ -1071,6 +1141,7 @@ public partial class Game : MonoBehaviour
         }
         if (S.mode == GameMode.JUGP && by && att == player && !ended && player.kills >= S.limit) EndMatch();
         if (S.mode == GameMode.SURV && t.team == 0 && !ended) { lives--; if (lives <= 0) { survWin = false; EndMatch(); } }
+        ModeKill(t, att, by);
     }
 
     // Гонка вооружений: новое оружие за каждое убийство
@@ -1120,7 +1191,7 @@ public partial class Game : MonoBehaviour
 
     void SetWeapon(Tank t, WeaponDef w)
     {
-        t.w = w; t.ammo = w.mag; t.charge = 0; t.rc = 0; t.spin = 0; t.cd = .3f; t.shots = 0; t.lockT = null; t.lockTime = 0;
+        t.w = w; t.ammo = w.mag; t.charge = 0; t.rc = 0; t.spin = 0; t.cd = .3f; t.shots = 0; t.lockT = null; t.lockTime = 0; t.locks.Clear(); t.laserOn = false;
         t.Destroy(); t.Build(tanksRoot);
         t.SetRing(Enemy(player, t) ? Enemy_Red : Ally_Green, t != player);
     }
@@ -1150,7 +1221,7 @@ public partial class Game : MonoBehaviour
     // следы гусениц
     void LeaveMarks(Tank t)
     {
-        if (marksRoot == null || Mathf.Abs(t.spd) < 2f) return;
+        if (marksRoot == null || Mathf.Abs(t.spd) < 2f || t.Hover || t.Airborne) return;
         Vector2 lm;
         if (!lastMark.TryGetValue(t, out lm)) lm = t.pos - Vector2.one * 99f;
         if ((t.pos - lm).magnitude < 1.05f) return;
@@ -1247,7 +1318,7 @@ public partial class Game : MonoBehaviour
 
     void Explode(Proj p)
     {
-        float R = p.w.splash * (p.power ? 1.3f : 1f);
+        float R = p.splashR > 0 ? p.splashR : p.w.splash * (p.power ? 1.3f : 1f);
         Explosion(p.p, R * (p.power ? 1.1f : .8f), p.w.col);
         foreach (var o in tanks)
         {
@@ -1301,8 +1372,11 @@ public partial class Game : MonoBehaviour
         for (int i = projs.Count - 1; i >= 0; i--)
         {
             var p = projs[i];
+            if (!p.init) { p.init = true; p.y = 1.4f + (p.owner != null ? p.owner.lift : 0f); p.air = p.owner != null && p.owner.flyT > 0; }
+            p.y = Mathf.MoveTowards(p.y, 1.4f, dt * 5f);
             p.life -= dt;
             if (p.life <= 0) { if (p.w.splash > 0) Explode(p); FreeBall(p.vis); projs.RemoveAt(i); continue; }
+            if (DomeBlocks(p)) { Fx.I.Burst(M.V3(p.p, 1.4f), 8, new Color(.7f, .8f, 1f), 6f, .3f, .3f); FreeBall(p.vis); projs.RemoveAt(i); continue; }
             if (p.w.type == WType.Mortar)
             {
                 p.el += dt;
@@ -1334,12 +1408,15 @@ public partial class Game : MonoBehaviour
                 p.v = M.Dir(wcur) * p.v.magnitude;
             }
             if (p.w.type == WType.Wave) p.r = Mathf.Lerp(.8f, 4.2f, 1f - p.life / p.maxLife);
+            if (p.w.type == WType.Swarm) SwarmSteer(p, dt);
             if (p.w.type == WType.Missile)
             {
                 float cur = Mathf.Atan2(p.v.x, p.v.y), spn = Mathf.Min(p.w.spd * 1.6f, p.v.magnitude + p.w.spd * .9f * dt);
                 if (p.homeT != null && p.homeT.alive)
                 {
-                    float da = M.AngDiff(cur, M.AngTo(p.p, p.homeT.pos));
+                    // сведение: ракета целится в упреждённую точку
+                    Vector2 lead = p.homeT.pos + p.homeT.vel * Mathf.Clamp((p.homeT.pos - p.p).magnitude / Mathf.Max(1f, spn), 0f, .8f);
+                    float da = M.AngDiff(cur, M.AngTo(p.p, lead));
                     cur += Mathf.Clamp(da, -p.turn * dt, p.turn * dt);
                 }
                 p.v = M.Dir(cur) * spn;
@@ -1353,7 +1430,19 @@ public partial class Game : MonoBehaviour
                 Vector2 old = p.p;
                 p.p += p.v * sdt;
                 float wr = p.w.type == WType.Wave ? .6f : p.r;
-                for (int k = 0; k < (p.w.flyOver ? 0 : Arena.walls.Count); k++)
+                if (shields.Count > 0)
+                {
+                    float st; var sw = ShieldHit(old, p.p, p.owner, out st);
+                    if (sw != null)
+                    {
+                        sw.hp -= p.dmg;
+                        Vector2 hp2 = Vector2.Lerp(old, p.p, st);
+                        Fx.I.Burst(M.V3(hp2, 1.6f), 10, sw.owner.h.supCol, 8f, .3f, .3f); Fx.I.Flash(M.V3(hp2, 1.6f), sw.owner.h.supCol, 2f, 10f, .08f);
+                        if (p.w.splash > 0) Explosion(hp2, (p.splashR > 0 ? p.splashR : p.w.splash) * .6f, p.col);
+                        dead = true; break;
+                    }
+                }
+                for (int k = 0; k < (p.w.flyOver || p.air ? 0 : Arena.walls.Count); k++)
                 {
                     var wl = Arena.walls[k];
                     if (p.p.x > wl.x - wr && p.p.x < wl.x + wl.w + wr && p.p.y > wl.y - wr && p.p.y < wl.y + wl.h + wr)
@@ -1400,6 +1489,7 @@ public partial class Game : MonoBehaviour
                         else
                         {
                             Hurt(t, p.dmg, p.owner);
+                            if (p.owner != null && p.owner.fxRage > 0) RageBlast(p.p, p.dmg * .45f, p.owner, t);
                             Fx.I.Burst(M.V3(p.p, 1.4f), 6, p.col, 7f, .25f, .25f);
                             if (p.crit && p.owner == player) Pop(t.pos, "КРИТ!", new Color(1f, .88f, .3f), true);
                         }
@@ -1409,7 +1499,7 @@ public partial class Game : MonoBehaviour
             }
             if (dead) { FreeBall(p.vis); projs.RemoveAt(i); continue; }
             var vt = p.vis;
-            float vy = 1.4f;
+            float vy = p.y > 1.4f ? p.y : 1.4f;
             if (p.w.flyOver) vy = (p.homeT != null && p.homeT.alive) ? Mathf.Lerp(1.6f, 7f, Mathf.Clamp01(((p.homeT.pos - p.p).magnitude - 3f) / 14f)) : 1.6f;
             vt.position = M.V3(p.p, vy);
             float sz = p.r * 2f;
@@ -1427,7 +1517,7 @@ public partial class Game : MonoBehaviour
                 vt.localScale = p.w.shape == 2 ? new Vector3(sz * .55f, sz * .55f, sz * 5.5f) : new Vector3(sz, sz, sz * 2.4f);
                 if (sp > .1f) vt.rotation = Quaternion.LookRotation(new Vector3(p.v.x, 0, p.v.y));
             }
-            if (p.w.type == WType.Missile)
+            if (p.w.type == WType.Missile || p.w.type == WType.Swarm)
             {
                 Fx.I.Spawn(M.V3(p.p, 1.5f), Vector3.zero, new Color(.75f, .75f, .75f), .55f, .55f);
                 Fx.I.Spawn(M.V3(p.p, 1.5f), Vector3.zero, p.col, .15f, .4f);
@@ -1444,7 +1534,7 @@ public partial class Game : MonoBehaviour
         t.cd = Mathf.Max(0, t.cd - dt * (t.fxOD > 0 ? 2f : 1f) * (t.fxRage > 0 ? 2.5f : 1f) * (t.aug == 4 ? 1.25f : t.aug == 3 ? .87f : t.aug == 8 ? 1.3f : 1f));
         t.recoil = Mathf.Max(0, t.recoil - dt * 6f);
         bool fire = t.inFire && t.alive;
-        t.firing = false;
+        t.firing = false; t.laserOn = false;
         if (t.h == Data.JuggHull) JuggUlt(t, dt);
         switch (w.type)
         {
@@ -1489,15 +1579,19 @@ public partial class Game : MonoBehaviour
                 else if (fire && t.cd <= 0) { t.rc = .0001f; Sfx.Play("railcharge", t.pos, .7f); }
                 break;
             case WType.Shaft:
-                if (fire && t.cd <= 0) { if (t.charge <= 0) Sfx.Play("scope", t.pos, .6f); t.charge = Mathf.Min(1f, t.charge + dt / w.chargeT); }
+                if (fire && t.cd <= 0) { if (t.charge <= 0) Sfx.Play("scope", t.pos, .6f); t.charge = Mathf.Min(1f, t.charge + dt / w.chargeT); if (w.id == "gauss") GaussLock(t, dt); }
                 else if (t.charge > 0)
                 {
                     float chg = t.charge;
                     float sdmg = chg >= .9f ? w.dmgMax : Mathf.Lerp(w.dmgMin, w.id == "gauss" ? w.dmgMax : 1100f, chg / .9f);   // полный заряд = убийство с одного попадания
                     float saveTur = t.tur;
-                    t.tur += Random.Range(-1f, 1f) * (1f - chg) * .06f;                              // без заряда прицел «плавает»
+                    bool sv = chg >= .9f && GaussLocked(t) && (t.flyT > 0 || Arena.LOS(t.pos, t.lockT.pos));
+                    Tank svT = sv ? t.lockT : null;
+                    if (sv) t.tur = M.AngTo(t.pos, svT.pos);                                         // сведённая цель: выстрел точно в неё
+                    else t.tur += Random.Range(-1f, 1f) * (1f - chg) * .06f;                         // без заряда прицел «плавает»
                     FireHit(t, sdmg, false, w.col, .15f + chg * .35f, chg >= .9f ? .6f : .35f);
-                    t.tur = saveTur;
+                    if (sv) GaussBurst(t, svT, sdmg);
+                    t.tur = saveTur; t.lockT = null; t.lockTime = 0;
                     Sfx.Play(w.id == "gauss" ? "gauss" : "shaft", t.pos, .9f);
                     t.charge = 0; t.cd = w.cd;
                 }
@@ -1526,8 +1620,20 @@ public partial class Game : MonoBehaviour
                 UpdLock(t, dt);
                 if (fire && t.cd <= 0) { ShootMissiles(t); t.cd = w.cd; t.cdMax = w.cd; t.lockTime = 0f; }
                 break;
+            case WType.Harpoon:
+                if (fire && t.cd <= 0) { ShootHook(t); t.cd = w.cd; t.cdMax = w.cd; }
+                break;
+            case WType.Plasma:
+                PlasmaTick(t, dt, fire);
+                break;
+            case WType.Laser:
+                if (fire) LaserTick(t, dt); else { t.charge = Mathf.Max(0f, t.charge - dt * 2f); t.beamT = null; }
+                break;
+            case WType.Swarm:
+                if (fire && t.cd <= 0) { ShootSwarm(t); t.cd = w.cd; t.cdMax = w.cd; }
+                break;
         }
-        if (t.firing && (w.type == WType.Cone || w.type == WType.Isida || w.type == WType.Tesla))
+        if (t.firing && (w.type == WType.Cone || w.type == WType.Isida || w.type == WType.Tesla || w.type == WType.Laser))
         {
             t.tickT -= dt;
             if (t.tickT <= 0) { t.tickT = .12f; Sfx.Play(w.id, t.pos, .4f); }
@@ -1598,6 +1704,7 @@ public partial class Game : MonoBehaviour
     void UpdLock(Tank t, float dt)
     {
         var w = t.w;
+        if (w.id == "scorpion") { UpdMultiLock(t, dt); return; }
         Tank best = null; float ba = 1e9f;
         foreach (var o in tanks)
         {
@@ -1610,16 +1717,18 @@ public partial class Game : MonoBehaviour
         if (best != null && best == t.lockT)
         {
             float prev = t.lockTime;
-            t.lockTime += dt;
+            t.lockTime += dt; t.lockGrace = .7f;
             if (prev < w.lockTime && t.lockTime >= w.lockTime && t.isPlayer) Sfx.Play2D("lock", .6f);
         }
-        else { t.lockT = best; t.lockTime = 0f; }
+        else if (t.lockT != null && t.lockT.alive && t.lockGrace > 0 && (t.lockT.pos - t.pos).magnitude < w.range * 1.15f) t.lockGrace -= dt;   // захват не слетает мгновенно
+        else { t.lockT = best; t.lockTime = 0f; t.lockGrace = .7f; }
     }
 
     void ShootMissiles(Tank t)
     {
         var w = t.w;
-        bool locked = t.lockT != null && t.lockT.alive && t.lockTime >= w.lockTime;
+        bool multi = w.id == "scorpion" && t.locks.Count > 0;
+        bool locked = multi || (t.lockT != null && t.lockT.alive && t.lockTime >= w.lockTime);
         Vector2 d = M.Dir(t.tur), right = new Vector2(d.y, -d.x);
         int nm = w.missiles;
         for (int i = 0; i < nm; i++)
@@ -1629,7 +1738,7 @@ public partial class Game : MonoBehaviour
             var p = new Proj
             {
                 p = t.pos + d * (w.bLen + .3f) + right * (oo * .6f), v = M.Dir(a) * (w.spd * .55f), life = w.life, dmg = w.dmg, r = w.pr,
-                owner = t, w = w, col = w.col, homeT = locked ? t.lockT : null, turn = locked ? w.homing : 0f
+                owner = t, w = w, col = w.col, homeT = multi ? t.locks[i % t.locks.Count] : locked ? t.lockT : null, turn = locked ? w.homing : 0f
             };
             p.vis = GetBall(Mats.Unlit(p.col), M.V3(p.p, 1.6f), p.col, p.r);
             projs.Add(p);
@@ -1639,14 +1748,17 @@ public partial class Game : MonoBehaviour
         Fx.I.Flash(mp, w.col, 3f, 14f, .1f);
         t.recoil = 1.2f;
         Sfx.Play(w.id == "scorpion" ? "scorpion" : "striker", t.pos, .9f);
+        if (multi) { if (t == player) Pop(t.pos, "ЗАЛП ПО ЦЕЛЯМ: " + t.locks.Count, w.col, true); t.locks.Clear(); t.lockT = null; }
     }
 
     int FireHit(Tank t, float dmg, bool pierce, Color col, float width, float life)
     {
         Vector2 dir = M.Dir(t.tur), m = Muzzle(t);
         float far = 250f;
-        float tw = Arena.RayWall(m, m + dir * far, 0f);
+        float tw = t.flyT > 0 ? float.PositiveInfinity : Arena.RayWall(m, m + dir * far, 0f);
         float wd = float.IsPositiveInfinity(tw) ? far : tw * far;
+        float sst; var swh = ShieldHit(m, m + dir * wd, t, out sst);
+        if (swh != null) { wd *= sst; swh.hp -= dmg; Fx.I.Burst(M.V3(m + dir * wd, 1.6f), 14, swh.owner.h.supCol, 9f, .35f, .35f); }
         var hits = new List<HitRec>();
         foreach (var o in tanks)
         {
@@ -1662,8 +1774,9 @@ public partial class Game : MonoBehaviour
         {
             Fx.I.Burst(M.V3(m + dir * h.d, 1.4f), 10, col, 10f, .3f, .3f);
             Hurt(h.o, dmg, t);
+            if (t.fxRage > 0) RageBlast(m + dir * h.d, dmg * .45f, t, h.o);
         }
-        AddBeam(M.V3(m, 1.4f), M.V3(m + dir * end, 1.4f), col, width, life);
+        AddBeam(M.V3(m, 1.4f + t.lift), M.V3(m + dir * end, 1.4f), col, width, life);
         Fx.I.Burst(M.V3(m + dir * end, 1.4f), 8, col, 8f, .3f, .25f);
         t.recoil = 1.6f;
         return hits.Count;
@@ -2000,7 +2113,7 @@ public partial class Game : MonoBehaviour
             bool boom = false;
             if (m.arm <= 0)
                 foreach (var o in tanks)
-                    if (o.alive && Enemy(m.owner, o) && (o.pos - m.pos).magnitude < o.R + 4.5f) { boom = true; break; }
+                    if (o.alive && Enemy(m.owner, o) && !o.Hover && !o.NoCollide && (o.pos - m.pos).magnitude < o.R + 4.5f) { boom = true; break; }
             if (!boom && m.life > 0) continue;
             if (boom)
             {
@@ -2091,7 +2204,7 @@ public partial class Game : MonoBehaviour
         float arc = w.arc * Mathf.Deg2Rad;
         foreach (var o in tanks)
         {
-            if (o == t || !o.alive || !Enemy(t, o)) continue;
+            if (o == t || !o.alive || !Enemy(t, o) || o.NoCollide) continue;
             float d = (o.pos - t.pos).magnitude;
             if (d > w.range + o.R) continue;
             float ang = Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, o.pos)));
@@ -2120,7 +2233,7 @@ public partial class Game : MonoBehaviour
             Tank bt = null; Orb bo = null; float nb = 1e9f;
             foreach (var o in tanks)
             {
-                if (o == t || !o.alive || usedT.Contains(o)) continue;
+                if (o == t || !o.alive || usedT.Contains(o) || o.NoCollide) continue;
                 bool foe = Enemy(t, o), ally = t.team >= 0 && o.team == t.team;
                 if (!foe && !ally) continue;
                 float d = (o.pos - cur).magnitude - o.R * .5f, lim = foe ? 9f : 7f;
@@ -2153,7 +2266,7 @@ public partial class Game : MonoBehaviour
         var w = t.w; bool any = false;
         foreach (var o in tanks)
         {
-            if (o == t || !o.alive || !Enemy(t, o)) continue;
+            if (o == t || !o.alive || !Enemy(t, o) || o.NoCollide) continue;
             Vector2 dv = o.pos - t.pos; float d = dv.magnitude - o.R;
             if (d > w.range) continue;
             if (Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, o.pos))) > 1.25f) continue;
@@ -2192,7 +2305,7 @@ public partial class Game : MonoBehaviour
         }
         foreach (var o in tanks)
         {
-            if (o == t || !o.alive || !Enemy(t, o)) continue;
+            if (o == t || !o.alive || !Enemy(t, o) || o.NoCollide) continue;
             Vector2 dv = o.pos - t.pos;
             float d = dv.magnitude;
             if (d > w.range + o.R) continue;
@@ -2216,7 +2329,7 @@ public partial class Game : MonoBehaviour
             float bs = 1e9f;
             foreach (var o in tanks)
             {
-                if (!o.alive || o == t) continue;
+                if (!o.alive || o == t || o.NoCollide) continue;
                 bool ally = !Enemy(t, o);
                 if (ally && o.hp >= o.maxhp) continue;
                 float dist = (o.pos - t.pos).magnitude;
@@ -2376,13 +2489,25 @@ public partial class Game : MonoBehaviour
         {
             var bm = bombs[i]; bm.t -= dt;
             if (bm.vis != null) bm.vis.localScale = Vector3.one * (.8f + .3f * Mathf.Abs(Mathf.Sin(bm.t * (12f - bm.t * 2f))));
+            if (bm.pull && bm.t > 0 && bm.owner != null)   // воронка: затягивает врагов к бомбе
+            {
+                foreach (var o in tanks)
+                {
+                    if (!o.alive || !Enemy(bm.owner, o) || !Movable(o) || o.NoCollide) continue;
+                    Vector2 dv = bm.pos - o.pos; float d = dv.magnitude;
+                    if (d > 14f || d < 2f) continue;
+                    Shove(o, dv / d * 9f * dt);
+                }
+                if (Mathf.Repeat(bm.t, .3f) < dt) Fx.I.Ring3(M.V3(bm.pos), 14f * Mathf.Repeat(bm.t, 1f), .3f, new Color(1f, .4f, .2f));
+                if (Random.value < .8f) { Vector3 off = Random.onUnitSphere * 10f; off.y = Mathf.Abs(off.y) * .2f; Fx.I.Spawn(M.V3(bm.pos, 1f) + off, -off * 1.6f, new Color(1f, .5f, .2f), .45f, .35f); }
+            }
             if (bm.t > 0) continue;
             foreach (var o in tanks)
             {
                 if (!o.alive || bm.owner == null || !Enemy(bm.owner, o)) continue;
                 float d = (o.pos - bm.pos).magnitude - o.R;
                 if (d > 16f) continue;
-                Hurt(o, 1300f * (1f - Mathf.Clamp01(d / 16f) * .6f), bm.owner);
+                Hurt(o, (bm.pull ? 1500f : 1300f) * (1f - Mathf.Clamp01(d / 16f) * .6f), bm.owner);
                 Vector2 kb = o.pos - bm.pos; float km = kb.magnitude;
                 if (km > .01f) { Shove(o, kb / km * 8f * (1f - Mathf.Clamp01(d / 13f))); }
             }
@@ -2390,80 +2515,6 @@ public partial class Game : MonoBehaviour
             if (bm.vis != null) Destroy(bm.vis.gameObject);
             bombs.RemoveAt(i);
         }
-    }
-
-    void UpdateOverdrive(Tank t, float dt)
-    {
-        t.overdriveT = Mathf.Max(0, t.overdriveT - dt);
-        if (t.overdriveT <= 0) return;
-        t.fxImm = Mathf.Max(t.fxImm, t.overdriveT);
-        t.stun = t.iceT = t.freeze = t.fxSlow = t.fxBurn = t.supLock = 0;
-        if (t.h.id == "mammoth")
-        {
-            t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .015f * dt);
-            t.fxSpeed = Mathf.Max(t.fxSpeed, t.overdriveT);
-        }
-    }
-
-    // суперспособность корпуса (клавиша E)
-    public void UseSuper(Tank t)
-    {
-        if (t == null || !t.alive || ended || t.sup < 1f || t.overdriveT > 0) return;
-        t.sup = 0;
-        t.overdriveT = t.h == Data.JuggHull ? 3f : t.h.id == "wasp" ? 5f : t.h.id == "hunter" ? 6f : t.h.id == "dictator" ? 32f : 16f;
-        UpdateOverdrive(t, 0f);
-        Color c = t.h.supCol;
-        switch (t.h.id)
-        {
-            case "hornet":
-                { int ri = t.team >= 0 ? t.team : (t == player ? 2 : -1); if (ri >= 0) reveal[ri] = 16f; }
-                t.fxPierce = 16f; t.fxSpeed = Mathf.Max(t.fxSpeed, 16f);
-                break;
-            case "hunter":
-                foreach (var o in tanks)
-                {
-                    if (!o.alive || !Enemy(t, o) || (o.pos - t.pos).magnitude > 22f || o.overdriveT > 0 || o.fxImm > 0 || o.h == Data.JuggHull) continue;
-                    o.stun = 4f; o.supLock = 8f; o.fxDD = o.fxArmor = o.fxSpeed = 0; DropFlags(o);
-                    Fx.I.Burst(M.V3(o.pos, 1.5f), 12, c, 9f, .5f, .35f);
-                }
-                // Уже поставленная бомба Васпа завершает запал даже после ЭМИ.
-                Fx.I.Ring3(M.V3(t.pos), 22f, .7f, c); shake = Mathf.Max(shake, 4f);
-                break;
-            case "viking": t.fxRage = 16f; break;
-            case "wasp":
-                {
-                    var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    Destroy(g.GetComponent<Collider>());
-                    g.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(new Color(1f, .2f, .1f));
-                    g.transform.position = M.V3(t.pos, .6f); g.transform.localScale = Vector3.one * .9f;
-                    bombs.Add(new Bomb { pos = t.pos, t = 4f, vis = g.transform, owner = t });
-                }
-                break;
-            case "dictator":
-                t.hp = Mathf.Min(t.maxhp, t.hp + t.maxhp * .5f);
-                t.fxDD = Data.PUTime[1] * 1.6f; t.fxArmor = Data.PUTime[2] * 1.6f; t.fxSpeed = Data.PUTime[3] * 1.6f;
-                foreach (var o in tanks)
-                {
-                    if (!o.alive || o == t) continue;
-                    float d = (o.pos - t.pos).magnitude;
-                    if (!Enemy(t, o) && d < 25f) { o.sup = Mathf.Min(1f, o.sup + .65f); o.hp = Mathf.Min(o.maxhp, o.hp + Heal(o, .25f, 400f)); Fx.I.Burst(M.V3(o.pos, 1.5f), 10, c, 8f, .5f, .3f); }
-                    else if (Enemy(t, o) && d < 14f && o.fxImm <= 0 && o.overdriveT <= 0 && o.h != Data.JuggHull) { o.freeze = 1f; o.fxSlow = 3f; Fx.I.Burst(M.V3(o.pos, 1.5f), 12, new Color(.7f, .9f, 1f), 8f, .5f, .35f); }
-                }
-                Fx.I.Ring3(M.V3(t.pos), 14f, .7f, c);
-                break;
-            case "titan":
-                if (t.h == Data.JuggHull) { t.hp = t.maxhp; Fx.I.Ring3(M.V3(t.pos), 10f, .9f, c); break; }   // джагер: полная хилка
-                t.domeT = 16f; t.hp = Mathf.Min(t.maxhp, t.hp + Heal(t, .3f, 600f)); Fx.I.Ring3(M.V3(t.pos), 12f, .9f, c); break;
-            default:   // мамонт: иммунитет к эффектам
-                t.fxImm = 16f; t.fxBurn = 0; t.fxSlow = 0; t.freeze = 0; t.stun = 0;
-                Fx.I.Ring3(M.V3(t.pos), 6f, .7f, c);
-                break;
-        }
-        if (t == player) Pop(t.pos, t.h.sup + "!", c, true);
-        Fx.I.Ring3(M.V3(t.pos), 6f, .6f, c);
-        Fx.I.Burst(M.V3(t.pos, 1.5f), 30, c, 14f, .8f, .5f);
-        Fx.I.Flash(M.V3(t.pos, 2f), c, 5f, 22f, .3f);
-        Sfx.Play("use", t.pos, .9f);
     }
 
     // использовать расходник (клавиши 1-4)
@@ -2659,6 +2710,18 @@ public partial class Game : MonoBehaviour
         }
     }
 
+    // купол Титана гасит вражеские снаряды, прилетевшие снаружи
+    bool DomeBlocks(Proj p)
+    {
+        if (p.owner == null) return false;
+        foreach (var dm in tanks)
+        {
+            if (!dm.alive || dm.domeT <= 0 || !Enemy(dm, p.owner)) continue;
+            if ((p.p - dm.pos).magnitude < DOME_R && (p.owner.pos - dm.pos).magnitude > DOME_R) return true;
+        }
+        return false;
+    }
+
     // ================= визуалы =================
     void UpdVisuals(float dt)
     {
@@ -2708,6 +2771,14 @@ public partial class Game : MonoBehaviour
                 lr.startWidth = lr.endWidth = .2f;
                 lr.sharedMaterial = Mats.Unlit(Color.Lerp(t.w.col, Color.white, .5f));
             }
+            else if (t.laserOn && t.w.type == WType.Laser)
+            {
+                lr.enabled = true;
+                lr.positionCount = 2;
+                lr.startWidth = lr.endWidth = .1f + t.charge * .22f + Random.value * .04f;
+                lr.sharedMaterial = Mats.Unlit(Color.Lerp(t.w.col, Color.white, t.charge * .55f));
+                lr.SetPosition(0, M.V3(Muzzle(t), 1.4f + t.lift)); lr.SetPosition(1, M.V3(t.laserEnd, 1.4f));
+            }
             else if (t.w.type == WType.Shaft && t.charge > 0)
             {
                 lr.enabled = true;
@@ -2738,11 +2809,11 @@ public partial class Game : MonoBehaviour
         float dt = Time.deltaTime;
         Vector2 fp = player.pos;
         if (!player.alive && player.killer != null && player.killer.alive) fp = player.killer.pos;
-        Vector3 tgt = M.V3(fp, 1.4f);
+        Vector3 tgt = M.V3(fp, 1.4f + (player.alive ? player.lift * .8f : 0f));
         Quaternion rot = Quaternion.Euler(camPitch, camYaw * Mathf.Rad2Deg, 0);
         float sk = (player.alive && player.w.type == WType.Shaft) ? player.charge : 0f;
         Vector3 want = tgt + rot * new Vector3(0, 0, -Mathf.Lerp(camDist, 5.5f, sk));
-        float tw = Arena.RayWall(fp, new Vector2(want.x, want.z), .8f);
+        float tw = player.alive && player.lift > 3f ? float.PositiveInfinity : Arena.RayWall(fp, new Vector2(want.x, want.z), .8f);
         if (!float.IsPositiveInfinity(tw) && tw < 1f) want = Vector3.Lerp(tgt, want, Mathf.Max(.3f, tw - .05f));
         cam.transform.position = Vector3.Lerp(cam.transform.position, want, 1f - Mathf.Exp(-14f * dt));
         Vector3 look = tgt + M.V3(M.Dir(camYaw)) * (5f + sk * 22f);

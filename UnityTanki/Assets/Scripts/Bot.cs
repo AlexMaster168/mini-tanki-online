@@ -21,7 +21,7 @@ public class Bot
 
     public void Reset() { target = null; pu = null; path.Clear(); hasWander = false; unstuck = 0; }
 
-    struct Obj { public Vector2 p; public bool hold; public float hr; }
+    struct Obj { public Vector2 p; public bool hold, urgent; public float hr; }
 
     public void Think(Tank b, float dt)
     {
@@ -29,12 +29,27 @@ public class Bot
         b.inF = 0; b.inT = 0; b.inFire = false; b.inAlt = b.h == Data.JuggHull;
         var w = b.w;
         float hpf = b.hp / b.maxhp;
-        if (b.sup >= 1f && t <= 0.3f)
+        if (b.sup >= 1f && t <= 0.3f && b.overdriveT <= 0)
         {
-            float dn = 1e9f;
-            foreach (var o in G.tanks) if (o.alive && G.Enemy(b, o)) dn = Mathf.Min(dn, (o.pos - b.pos).magnitude);
-            string hid = b.h.id;
-            if ((hid == "hunter" && dn < 14f) || (hid == "mammoth" && (b.fxBurn > 0 || b.freeze > .4f || b.stun > 0)) || (hid == "wasp" && dn < 9f) || (hid == "dictator" && (hpf < .6f || dn < 16f)) || (hid == "titan" && b.h != Data.JuggHull && dn < 20f) || (b.h == Data.JuggHull && hpf < .5f) || ((hid == "viking" || hid == "hornet") && dn < 24f)) G.UseSuper(b);
+            float dn = 1e9f; Tank near = null;
+            foreach (var o in G.tanks) if (o.alive && G.Enemy(b, o)) { float dd = (o.pos - b.pos).magnitude; if (dd < dn) { dn = dd; near = o; } }
+            bool use = false;
+            if (b.h == Data.JuggHull) use = hpf < .5f;
+            else switch (b.h.id)
+            {
+                case "hunter": use = dn < 16f; break;
+                case "mammoth": use = dn < 12f || b.fxBurn > 0 || b.freeze > .4f || b.stun > 0; break;
+                case "wasp": use = dn < 18f; break;
+                case "dictator": use = hpf < .6f || dn < 26f; break;
+                case "titan": use = dn < 20f; break;
+                case "viking": case "hornet": use = dn < 24f; break;
+                case "ares": use = dn < 26f; break;
+                case "hopper": use = (dn < 22f && dn > 7f) || hpf < .3f; break;
+                case "paladin": use = dn < 30f; break;
+                case "crusher": use = near != null && dn < 18f && Mathf.Abs(M.AngDiff(b.hull, M.AngTo(b.pos, near.pos))) < .5f; break;
+                case "griffin": use = dn < 30f; break;
+            }
+            if (use) G.UseSuper(b);
         }
         bool carrying = G.Carrying(b);
 
@@ -51,7 +66,7 @@ public class Bot
 
         Tank tg = (target != null && target.alive) ? target : null;
         float d = 0f; bool vis = false;
-        if (tg != null) { d = (tg.pos - b.pos).magnitude; vis = Arena.LOS(b.pos, tg.pos); }
+        if (tg != null) { d = (tg.pos - b.pos).magnitude; vis = b.flyT > 0 || Arena.LOS(b.pos, tg.pos); }
 
         // застревание
         if (uT <= 0)
@@ -109,7 +124,7 @@ public class Bot
                     if (Arena.IsBlockedPt(b.pos + M.Dir(mv) * 3.5f))
                         mv = PathAngle(b, new Vector2(Arena.W - tg.pos.x, Arena.H - tg.pos.y));
                 }
-                else if (hasObj && !(tg != null && vis && d < 26f && !carrying))
+                else if (hasObj && (obj.urgent || !(tg != null && vis && d < 26f && !carrying)))
                 {
                     float od = (obj.p - b.pos).magnitude;
                     if (obj.hold && od < obj.hr) { hasMv = false; }
@@ -147,6 +162,7 @@ public class Bot
                     if (hasWander) { mv = PathAngle(b, wander); hasMv = true; }
                 }
             }
+            if (b.ramT > 0 && tg != null) { mv = M.AngTo(b.pos, tg.pos); hasMv = true; gas = 1f; }   // таран — прямо в цель
             if (hasMv) Drive(b, mv, gas);
         }
 
@@ -154,7 +170,7 @@ public class Bot
         if (tg != null)
         {
             Vector2 aimP = tg.pos;
-            if (w.type == WType.Proj || w.type == WType.Vulcan) aimP += tg.vel * (d / w.spd * D.lead);
+            if (w.type == WType.Proj || w.type == WType.Vulcan || w.type == WType.Harpoon || w.type == WType.Plasma) aimP += tg.vel * (d / Mathf.Max(1f, w.spd) * D.lead);
             else if (w.type == WType.Rail) aimP += tg.vel * (.4f * D.lead);
             float aimA = M.AngTo(b.pos, aimP) + aimErr;
             b.inAim = aimA;
@@ -172,7 +188,18 @@ public class Bot
                     else b.inFire = true;
                 }
             }
+            else if (w.type == WType.Plasma)
+            {
+                if (vis && d < w.range)
+                {
+                    if (b.charge >= goal && aligned) { b.inFire = false; goal = Random.Range(.5f, 1f); }
+                    else b.inFire = true;
+                }
+            }
+            else if (w.type == WType.Laser) b.inFire = vis && d < w.range && diff < .12f;
+            else if (w.type == WType.Swarm) b.inFire = d < w.range;
             else if (w.type == WType.Mortar) b.inFire = d < w.range && d > 12f && diff < .25f;
+            else if (w.id == "scorpion") b.inFire = vis && d < rng && b.locks.Count > 0 && (b.locks.Count >= 2 || b.lockT == null || b.locks.Contains(tg));
             else if (w.type == WType.Missile) b.inFire = vis && d < rng && b.lockT == tg && b.lockTime >= w.lockTime;
             else b.inFire = vis && d < rng && aligned;
             if (w.type == WType.Tesla) b.inAlt = vis && d > 9f && d < 34f;
@@ -200,6 +227,7 @@ public class Bot
 
     float PathAngle(Tank b, Vector2 g)
     {
+        if (b.Airborne) return M.AngTo(b.pos, g);   // летит над стенами — напрямую
         if (pathT <= 0 || (g - pg).magnitude > 6f) { path = Arena.FindPath(b.pos, g); pg = g; pathT = .45f; }
         while (path.Count > 1 && (path[0] - b.pos).magnitude < 1.6f) path.RemoveAt(0);
         if (path.Count == 0) return M.AngTo(b.pos, g);
@@ -219,6 +247,9 @@ public class Bot
             var o = G.tanks[i];
             if (!o.alive || !G.Enemy(b, o)) continue;
             float s = (o.pos - b.pos).magnitude;
+            if (o.stealthT > 0 && s > 9f) continue;                     // Хорнет в стелсе невидим издалека
+            if (o.isDemon) s *= .5f;
+            if (o.vip) s *= .4f;
             if (!Arena.LOS(b.pos, o.pos)) s *= 1.6f;
             if (b.lastAtk == o && G.time - b.lastAtkT < 5f) s *= .4f;   // ответка обидчику
             if (o.hp / o.maxhp < .35f) s *= .75f;
@@ -257,8 +288,28 @@ public class Bot
     {
         o = new Obj();
         var mode = G.S.mode;
-        if (mode == GameMode.DM || mode == GameMode.TDM || mode == GameMode.ARMS || mode == GameMode.ELIM || mode == GameMode.SURV || mode == GameMode.JUGG || mode == GameMode.JUGP || mode == GameMode.JTEAM || mode == GameMode.SLEDGE) return false;
+        if (mode == GameMode.DM || mode == GameMode.TDM || mode == GameMode.ARMS || mode == GameMode.ELIM || mode == GameMode.SURV || mode == GameMode.JUGG || mode == GameMode.JUGP || mode == GameMode.JTEAM || mode == GameMode.SLEDGE || mode == GameMode.INFECT || mode == GameMode.DEMON) return false;
         int my = b.team;
+        if (mode == GameMode.BR)
+        {
+            float zd = (b.pos - G.ZoneCenter).magnitude;
+            if (zd < G.ZoneRadius * .7f) return false;
+            o.p = G.ZoneCenter; o.urgent = zd > G.ZoneRadius - 3f; return true;
+        }
+        if (mode == GameMode.TAGS)
+        {
+            Vector2 tp;
+            if (!G.NearestTag(b.pos, 32f, out tp)) return false;
+            o.p = tp; o.urgent = (tp - b.pos).magnitude < 16f; return true;
+        }
+        if (mode == GameMode.VIP)
+        {
+            var own = G.Vip(my); var en = G.Vip(1 - my);
+            if (b.vip) { o.p = my == 0 ? Arena.TsBlue[2] : Arena.TsRed[2]; o.hold = true; o.hr = 10f; return true; }
+            if (role == "def" && own != null) { o.p = own.pos; o.hold = true; o.hr = 7f; return true; }
+            if (en != null) { o.p = en.pos; return true; }
+            return false;
+        }
         if (mode == GameMode.CTF)
         {
             if (G.flags.Count < 2) return false;
