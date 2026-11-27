@@ -6,7 +6,7 @@ public class ModelParts
     public Transform shield, dd, spd, inv;
     public Renderer tip;
     public Transform[] treads;
-    public Transform wingL, wingR;
+    public Transform wingL, wingR, blade;
     public float len;
 }
 
@@ -58,7 +58,7 @@ public class Tank
     public float hitT = -99f;
 
     // новые корпуса и режимы
-    public float lift, jumpT, jumpDur, ramT, ramCd, flyT, stealthT, zapCd, lockGrace;
+    public float lift, jumpT, jumpDur, ramT, ramCd, flyT, stealthT, zapCd, lockGrace, shred, shredT;
     public Vector2 jumpFrom, jumpTo, laserEnd;
     public bool zombie, vip, isDemon, laserOn;
     public int place;
@@ -313,6 +313,23 @@ public class Tank
                     for (int k = 0; k < 2; k++) Mats.Prim(PrimitiveType.Cube, tur, new Vector3(s * d * .58f + (k - .5f) * .2f, d * .16f, .7f), new Vector3(.14f, .14f, .06f), glow, false);
                 }
                 break;
+            case "saw":
+                {
+                    var bl2 = new GameObject("Blade").transform; bl2.SetParent(gun, false); bl2.localPosition = new Vector3(0, 0, z0 + bl + .55f);
+                    Mats.Prim(PrimitiveType.Cylinder, bl2, Vector3.zero, new Vector3(1.9f, .04f, 1.9f), steel);
+                    Mats.Prim(PrimitiveType.Cylinder, bl2, Vector3.zero, new Vector3(1.5f, .05f, 1.5f), glow, false);
+                    for (int k = 0; k < 10; k++)
+                    {
+                        float a = k * 36f * Mathf.Deg2Rad;
+                        P(PrimitiveType.Cube, bl2, new Vector3(Mathf.Sin(a) * .98f, 0, Mathf.Cos(a) * .98f), new Vector3(.18f, .05f, .14f), steel, new Vector3(0, k * 36f + 30f, 0));
+                    }
+                    Mats.Prim(PrimitiveType.Cube, tur, new Vector3(0, d * .3f, -.4f), new Vector3(.7f, .35f, .6f), gm);
+                }
+                break;
+            case "miner":
+                Mats.Prim(PrimitiveType.Cube, tur, new Vector3(0, d * .3f, -.45f), new Vector3(1.1f, .4f, .8f), gm);
+                for (int k = 0; k < 3; k++) P(PrimitiveType.Cylinder, tur, new Vector3((k - 1) * .36f, d * .3f + .26f + k * .02f, -.45f), new Vector3(.3f, .05f, .3f), glow, Vector3.zero, false);
+                break;
             case "harpoon":
                 Mats.Prim(PrimitiveType.Cube, gun, new Vector3(0, 0, z0 + bl + .2f), new Vector3(bw * 2.6f, bw * .5f, .4f), steel);
                 P(PrimitiveType.Cylinder, tur, new Vector3(0, d * .3f, -.45f), new Vector3(.55f, .18f, .55f), gm, new Vector3(0, 0, 90));
@@ -435,6 +452,7 @@ public class Tank
         }
 
         GunDetails(w, m.gun, m.turT, d, bw, bl, dark, steel);
+        m.blade = m.gun.Find("Blade");
 
         m.shield = MakeAura(m.root, new Color(.29f, .66f, 1f), h.r + .5f, 1.0f, 8, .32f);
         m.dd = MakeAura(m.root, new Color(1f, .42f, .16f), h.r + .9f, .6f, 6, .4f);
@@ -516,6 +534,7 @@ public class Tank
         m.turT.position = m.root.position + yawH * tilt * new Vector3(0, 1.4f * h.scale, 0) + new Vector3(0, bob, 0);
         m.gun.localPosition = new Vector3(0, 0, -recoil * .45f);
         if (w.type == WType.Vulcan) { spinAng += spin * dt * 900f; m.gun.localRotation = Quaternion.Euler(0, 0, spinAng); }
+        if (m.blade != null) { spinAng += (firing ? 1600f : 120f) * dt; m.blade.localRotation = Quaternion.Euler(0, spinAng, 0); }
 
         int nt = m.treads.Length / 2;
         float L = m.len;

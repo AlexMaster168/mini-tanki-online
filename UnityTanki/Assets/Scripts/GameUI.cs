@@ -539,6 +539,7 @@ public partial class Game
         if (p.stealthT > 0) Txt(ex + 210, by - 78, 200, 34, "СТЕЛС " + Mathf.CeilToInt(p.stealthT), 17, p.h.supCol);
         if (p.flyT > 0) Txt(ex + 210, by - 78, 200, 34, "ПОЛЁТ " + Mathf.CeilToInt(p.flyT), 17, p.h.supCol);
         if (p.zombie) Txt(ex + 210, by - 78, 200, 34, "ЗАРАЗА", 17, Data.ZombieCol);
+        if (p.shredT > 0) Txt(ex, by - 112, 260, 30, "РАСПИЛ: +" + Mathf.RoundToInt(p.shred * 100f) + "% урона по тебе", 15, new Color(.7f, .78f, 1f));
         if (p.fxBurn > 0) Txt(ex, by - 78, 200, 34, "ГОРИШЬ!", 17, new Color(1f, .55f, .15f));
         else if (p.fxSlow > 0) Txt(ex, by - 78, 260, 34, "ЗАМОРОЖЕН! " + Mathf.RoundToInt(Mathf.Clamp01(p.freeze) * 100f) + "%", 17, new Color(.56f, .84f, 1f));
 
@@ -627,6 +628,18 @@ public partial class Game
                 Box(new Rect(ux, uy, 260, 28), Panel);
                 Box(new Rect(ux + 2, uy + 22, 256f * p.charge, 4), p.w.col);
                 Txt(ux, uy, 260, 22, "Нагрев луча x" + (1f + 2.5f * p.charge).ToString("0.0"), 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.w.type == WType.Mines)
+            {
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Txt(ux, uy, 260, 22, "Мин: " + MineCount(p) + "/" + p.w.missiles + "  ·  ПКМ — подорвать все", 13, p.w.col, TextAnchor.MiddleCenter);
+            }
+            if (p.w.type == WType.Saw && p.firing)
+            {
+                float ux = x0 - 100, uy = y0 - 130;
+                Box(new Rect(ux, uy, 260, 28), Panel);
+                Txt(ux, uy, 260, 22, "Пилишь: цель получает до +40% урона", 13, p.w.col, TextAnchor.MiddleCenter);
             }
             if (p.w.id == "scorpion" && p.locks.Count > 0)
             {

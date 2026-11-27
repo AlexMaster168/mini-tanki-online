@@ -197,6 +197,8 @@ public class Bot
                 }
             }
             else if (w.type == WType.Laser) b.inFire = vis && d < w.range && diff < .12f;
+            else if (w.type == WType.Saw) b.inFire = vis && d < w.range + tg.R + b.R && diff < .6f;
+            else if (w.type == WType.Mines) b.inFire = vis && d < 16f && diff < .4f;
             else if (w.type == WType.Swarm) b.inFire = d < w.range;
             else if (w.type == WType.Mortar) b.inFire = d < w.range && d > 12f && diff < .25f;
             else if (w.id == "scorpion") b.inFire = vis && d < rng && b.locks.Count > 0 && (b.locks.Count >= 2 || b.lockT == null || b.locks.Contains(tg));

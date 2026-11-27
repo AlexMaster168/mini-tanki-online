@@ -20,6 +20,12 @@ public partial class Game
     {
         if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-uiaudit") >= 0 || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-shots") >= 0) Application.runInBackground = true;
         var args = System.Environment.GetCommandLineArgs();
+        if (System.Array.IndexOf(args, "-musiccheck") >= 0)
+        {
+            selfTest = true;
+            MusicCheck();
+            return;
+        }
         if (System.Array.IndexOf(args, "-weaponcheck") >= 0)
         {
             selfTest = true;
@@ -116,6 +122,51 @@ public partial class Game
             yield return Snap(dir, (string)c[4]);
         }
         Application.Quit();
+    }
+
+    // рендер всех треков в WAV + статистика: длина, пик, громкость (RMS), разница каналов, время синтеза
+    void MusicCheck()
+    {
+        string dir = System.IO.Path.Combine(Application.dataPath, "../music");
+        System.IO.Directory.CreateDirectory(dir);
+        var sb = new StringBuilder();
+        sb.AppendLine("трек | длина, с | пик | RMS, дБ | стерео | синтез, мс");
+        var keys = new List<int>();
+        for (int i = 0; i < Music.ThemeCount; i++) keys.Add(i);
+        keys.Add(Music.BOSS); keys.Add(Music.LOBBY);
+        int bad = 0;
+        foreach (int k in keys)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            float[] d = Music.RenderRaw(k);
+            long ms = sw.ElapsedMilliseconds;
+            float peak = 0f; double sq = 0, diff = 0; int nan = 0;
+            for (int i = 0; i < d.Length; i++) { float v = d[i]; if (float.IsNaN(v) || float.IsInfinity(v)) { nan++; continue; } peak = Mathf.Max(peak, Mathf.Abs(v)); sq += v * v; }
+            for (int i = 0; i + 1 < d.Length; i += 2) diff += Mathf.Abs(d[i] - d[i + 1]);
+            float rms = Mathf.Sqrt((float)(sq / Mathf.Max(1, d.Length)));
+            float db = 20f * Mathf.Log10(Mathf.Max(1e-6f, rms));
+            float st = (float)(diff / Mathf.Max(1, d.Length / 2)) / Mathf.Max(1e-6f, rms);
+            float sec = d.Length / 2f / Music.SampleRate;
+            bool ok = nan == 0 && peak <= 1f && peak > .5f && db > -24f && db < -6f && sec > 40f;
+            if (!ok) bad++;
+            sb.AppendLine((ok ? "OK   " : "FAIL ") + Music.ThemeName(k) + " | " + sec.ToString("0.0") + " | " + peak.ToString("0.00") + " | " + db.ToString("0.0") + " | " + st.ToString("0.00") + " | " + ms + (nan > 0 ? " | NaN:" + nan : ""));
+            WriteWav(System.IO.Path.Combine(dir, (k == Music.BOSS ? "boss" : k == Music.LOBBY ? "lobby" : "map" + k.ToString("00")) + ".wav"), d, Music.SampleRate);
+        }
+        sb.AppendLine("Failures: " + bad);
+        System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../musiccheck.txt"), sb.ToString(), Encoding.UTF8);
+        Application.Quit(bad == 0 ? 0 : 1);
+    }
+
+    static void WriteWav(string path, float[] d, int sr)
+    {
+        using (var w = new System.IO.BinaryWriter(System.IO.File.Create(path)))
+        {
+            int bytes = d.Length * 2;
+            w.Write(Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + bytes); w.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+            w.Write(16); w.Write((short)1); w.Write((short)2); w.Write(sr); w.Write(sr * 4); w.Write((short)4); w.Write((short)16);
+            w.Write(Encoding.ASCII.GetBytes("data")); w.Write(bytes);
+            foreach (float v in d) w.Write((short)Mathf.Clamp(Mathf.RoundToInt(v * 32767f), -32768, 32767));
+        }
     }
 
     IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
@@ -262,6 +313,25 @@ public partial class Game
         check(source.stealthT > 0, "Hornet stealth on");
         target.hp = 5000f; Hurt(target, 100f, source);
         check(Mathf.Abs(5000f - target.hp - 300f) < 1f && source.stealthT == 0, "Shadow strike x3 and breaks stealth");
+        // Пила: распил усиливает урон
+        source.overdriveT = 0; source.fxPierce = 0; source.fxImm = 0;
+        SetWeapon(source, Data.Weapon("saw")); target.pos = source.pos + new Vector2(0, 5f); source.tur = M.AngTo(source.pos, target.pos);
+        target.hp = 5000f; target.shred = target.shredT = 0;
+        SawTick(source, .1f); float sw1 = 5000f - target.hp;
+        for (int i = 0; i < 30; i++) SawTick(source, .1f);
+        float sh = target.hp; SawTick(source, .1f); float sw2 = sh - target.hp;
+        check(sw1 > 0 && target.shred > .35f && sw2 > sw1 * 1.3f, "Saw shred raises damage (" + sw1.ToString("0.0") + " -> " + sw2.ToString("0.0") + ")");
+        // Минёр: мина ставится и подрывается по ПКМ
+        SetWeapon(source, Data.Weapon("miner")); target.pos = source.pos + new Vector2(0, 9f); source.tur = M.AngTo(source.pos, target.pos);
+        target.hp = 5000f; target.shred = target.shredT = 0; target.stun = 0;
+        LayMine(source);
+        check(MineCount(source) == 1, "Miner lays a mine");
+        target.pos = source.pos + new Vector2(0, 20f);   // уехал из-под мины
+        UpdNades(1f);
+        check(MineCount(source) == 1 && target.hp == 5000f, "Mine waits while nobody is near");
+        target.pos = mines[mines.Count - 1].pos + new Vector2(2f, 0f);
+        DetonateMines(source); UpdNades(.02f);
+        check(MineCount(source) == 0 && target.hp < 5000f, "Remote detonation damages target");
         report.AppendLine("Failures: " + failures);
         System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../weaponcheck.txt"), report.ToString());
         Application.Quit(failures == 0 ? 0 : 1);

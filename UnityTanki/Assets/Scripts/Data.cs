@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public enum WType { Proj, Vulcan, Cone, Isida, Rail, Shaft, Wave, Missile, Mortar, Tesla, Melee, Harpoon, Plasma, Laser, Swarm }
+public enum WType { Proj, Vulcan, Cone, Isida, Rail, Shaft, Wave, Missile, Mortar, Tesla, Melee, Harpoon, Plasma, Laser, Swarm, Mines, Saw }
 public enum GameMode { DM, CTF, CP, TDM, KOTH, ARMS, ELIM, SURV, JUGG, JUGP, JTEAM, SLEDGE, BOMB, PAYLOAD, FOOTBALL, INFECT, BR, VIP, TAGS, DEMON }
 public enum PUT { Repair, DD, Armor, Speed }
 
@@ -166,6 +166,10 @@ public static class Data
             dps=46, range=48, ideal=22, col=M.Hex("#ff2a55"), bLen=2.8f, bW=.22f, tip=true, stD=4, stR=5, stG=4 },
         new WeaponDef{ id="swarm", name="Дронница", desc="Выпускает 3 дрона-камикадзе: они перелетают стены, сами находят ближайшего врага и взрываются (по 110 урона). Без цели кружат рядом.", type=WType.Swarm,
             dmg=110, cd=3.6f, spd=21, life=8f, pr=.4f, splash=3.5f, missiles=3, homing=4.5f, flyOver=true, col=M.Hex("#f0a0ff"), shape=2, ideal=26, range=45, bLen=1.8f, bW=.5f, barrels=2, tip=true, stD=4, stR=2, stG=5 },
+        new WeaponDef{ id="saw", name="Пила", desc="Ближний бой: дисковая пила режет всё в 5.5 м перед танком, 150 урона/с. Распил: пока пилишь, цель получает до +40% урона от всех источников и ещё 3 с после.", type=WType.Saw,
+            dps=150, range=5.5f, arc=55f, ideal=3f, bLen=1.5f, bW=.32f, col=M.Hex("#b0c4ff"), stD=5, stR=5, stG=1 },
+        new WeaponDef{ id="miner", name="Минёр", desc="Ставит мины в точку прицела до 12 м (до 6 штук). Мина взводится за 0.8 с и рвёт врага под собой: 320 урона на 5.5 м и оглушение. Враги видят мины только вблизи. ПКМ — подорвать все свои мины.", type=WType.Mines,
+            dmg=320, cd=.8f, splash=5.5f, missiles=6, range=14f, ideal=14f, col=M.Hex("#ffcc33"), bLen=1.6f, bW=.6f, tip=true, stD=4, stR=2, stG=2 },
     };
 
     public static readonly DiffDef[] Diffs = new DiffDef[]

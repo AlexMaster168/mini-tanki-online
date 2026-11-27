@@ -479,6 +479,7 @@ public static class Sfx
         Add("harpoon", .45f, .1f, Noise(.7f, 25f, .5f), Tone(600, 160, .5f, 9, 1), Tone(1800, 900, .25f, 18, 3));
         Add("plasma", .7f, .25f, Tone(220, 70, .9f, 5), Tone(880, 180, .4f, 7, 3, 0f, .6f), Noise(.35f, 14f, .25f));
         Add("laser", .2f, 0f, Tone(2200, 2350, .35f, 6, 3), Tone(1100, 1170, .25f, 6, 1), Noise(.1f, 40f, .9f));
+        Add("saw", .2f, 0f, Tone(180, 200, .5f, 3, 1), Tone(1400, 1500, .25f, 5, 1), Noise(.45f, 9f, .55f));
         Add("swarm", .55f, .15f, Tone(500, 1400, .4f, 6, 2, 0f, .7f), Tone(520, 1500, .3f, 7, 2, .08f, .7f), Noise(.4f, 12f, .4f));
     }
 

@@ -56,7 +56,7 @@ public class Settings
         return "Убийств до победы";
     }
     public static bool IsTeam(GameMode m) { return m != GameMode.DM && m != GameMode.ARMS && m != GameMode.SLEDGE && m != GameMode.BR; }
-    public static readonly string[] ArmsOrder = { "smoky", "twins", "thunder", "ricochet", "vulcan", "hammer", "harpoon", "fire", "freeze", "isida", "laser", "striker", "tsunami", "swarm", "scorpion", "plasma", "rail", "shaft", "magnum" };
+    public static readonly string[] ArmsOrder = { "smoky", "twins", "thunder", "ricochet", "vulcan", "hammer", "harpoon", "fire", "freeze", "isida", "laser", "striker", "tsunami", "swarm", "saw", "scorpion", "plasma", "miner", "rail", "shaft", "magnum" };
     public void Load()
     {
         wk = PlayerPrefs.GetString("mt_wk", wk);
@@ -145,7 +145,7 @@ public partial class Game : MonoBehaviour
     int nadeAim = -1;
     class Nade { public int kind; public Vector2 a, b; public float t, dur, peak; public Transform vis; public Tank owner; }
     class Strike { public Vector2 pos; public float t, dmg, R; public Tank owner; }
-    class Mine { public Vector2 pos; public float arm, life; public Tank owner; public Transform vis; }
+    class Mine { public Vector2 pos; public float arm, life, dmg, R; public Tank owner; public Transform vis; public bool force; }
     class Orb { public Vector2 p, v; public float life, zapT, age; public Tank owner; public Transform vis; }
     List<Nade> nades = new List<Nade>(); List<Strike> strikes = new List<Strike>(); List<Mine> mines = new List<Mine>(); List<Orb> orbs = new List<Orb>();
     Tank jugg, jugg2;
@@ -594,7 +594,7 @@ public partial class Game : MonoBehaviour
         t.hull = M.AngTo(best, new Vector2(Arena.W / 2, Arena.H / 2)); t.tur = t.hull; t.inAim = t.hull;
         t.hp = t.maxhp; t.alive = true; t.cd = .8f; t.cdMax = .8f; t.charge = 0; t.rc = 0; t.spin = 0; t.beamT = null; t.ammo = t.w.mag; t.freeze = 0; t.iceT = t.iceCd = 0;
         t.fxDD = t.fxArmor = t.fxSpeed = t.fxSlow = t.fxBurn = 0; t.over = t.fxOD = t.fxRage = t.stun = t.fxImm = t.fxPierce = t.domeT = t.supLock = 0; t.sup = .3f; t.fxInv = 2.5f;
-        t.lift = 0; t.jumpT = t.flyT = t.ramT = t.stealthT = 0; t.locks.Clear(); t.laserOn = false; t.lockT = null; t.lockTime = 0; t.lockGrace = 0;
+        t.lift = 0; t.jumpT = t.flyT = t.ramT = t.stealthT = 0; t.shred = t.shredT = 0; t.locks.Clear(); t.laserOn = false; t.lockT = null; t.lockTime = 0; t.lockGrace = 0;
         if (t.ai != null) t.ai.Reset();
         if (t == player) camYaw = t.hull;
         Fx.I.Burst(M.V3(t.pos, 1f), 14, new Color(.6f, .9f, 1f), 9f, .6f, .4f);
@@ -639,17 +639,26 @@ public partial class Game : MonoBehaviour
     // ================= главный цикл =================
     float startHint;
 
+    int musicKey = Music.LOBBY;
     void PlayMusic(bool battle)
     {
-        var c = battle ? Music.GetBattle(S.map) : Music.Lobby;
-        if (musicSrc.clip != c) { musicSrc.clip = c; musicSrc.Play(); }
+        if (selfTest) return;
+        musicKey = battle ? Music.KeyFor(S.map, S.mode == GameMode.DEMON) : Music.LOBBY;
+        TickMusic();
+    }
+    // трек синтезируется в фоне: как только готов — включаем (до этого играет предыдущий или тишина)
+    void TickMusic()
+    {
+        var c = Music.Get(musicKey);
+        if (c != null && musicSrc.clip != c) { musicSrc.clip = c; musicSrc.Play(); }
     }
 
     void Update()
     {
         float dt = Mathf.Min(.033f, Time.deltaTime);
         if (selfTest) return;
-        musicSrc.volume = muted ? 0f : state == GState.Paused ? .1f : state == GState.Lobby ? .3f : .24f;
+        musicSrc.volume = muted ? 0f : state == GState.Paused ? .1f : state == GState.Lobby ? .3f : .26f;
+        TickMusic();
         if (state == GState.Lobby) { LobbyUpdate(dt); return; }
         if (state == GState.Play)
         {
@@ -679,8 +688,13 @@ public partial class Game : MonoBehaviour
         if (!uiAudit && !shotMode) Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false;
     }
 
+    int prefetchKey = -1; float prefetchT;
     void LobbyUpdate(float dt)
     {
+        // трек выбранной карты синтезируется заранее, когда выбор карты/режима устоялся (1 с)
+        int pk = Music.KeyFor(S.map, S.mode == GameMode.DEMON);
+        if (pk != prefetchKey) { prefetchKey = pk; prefetchT = 1f; }
+        else if (prefetchT > 0) { prefetchT -= dt; if (prefetchT <= 0) Music.Get(pk); }
         if (preview == null) return;
         float tt = Time.time;
         preview.hullT.rotation = Quaternion.Euler(0, tt * 18f, 0);
@@ -705,7 +719,7 @@ public partial class Game : MonoBehaviour
             else if (t.ai != null) { t.ai.Think(t, dt); t.nadeT -= dt; if (t.nadeT <= 0) { t.nadeT = Random.Range(9f, 16f); if (!t.zombie) BotNade(t); } }
             t.fxDD = Mathf.Max(0, t.fxDD - dt); t.fxArmor = Mathf.Max(0, t.fxArmor - dt);
             t.fxSpeed = Mathf.Max(0, t.fxSpeed - dt); t.fxSlow = Mathf.Max(0, t.fxSlow - dt);
-            t.stealthT = Mathf.Max(0, t.stealthT - dt); t.stun = Mathf.Max(0, t.stun - dt); t.fxImm = Mathf.Max(0, t.fxImm - dt); t.fxPierce = Mathf.Max(0, t.fxPierce - dt); t.supLock = Mathf.Max(0, t.supLock - dt);
+            t.stealthT = Mathf.Max(0, t.stealthT - dt); t.shredT = Mathf.Max(0, t.shredT - dt); if (t.shredT <= 0) t.shred = 0; t.stun = Mathf.Max(0, t.stun - dt); t.fxImm = Mathf.Max(0, t.fxImm - dt); t.fxPierce = Mathf.Max(0, t.fxPierce - dt); t.supLock = Mathf.Max(0, t.supLock - dt);
             if (t.domeT > 0) { t.domeT -= dt; if ((int)(time * 2f) != (int)((time - dt) * 2f)) Fx.I.Ring3(M.V3(t.pos), 12f, .6f, new Color(.7f, .8f, 1f)); }
             t.fxOD = Mathf.Max(0, t.fxOD - dt); t.fxRage = Mathf.Max(0, t.fxRage - dt); t.over = t.over > 0 ? Mathf.Max(0, t.over - t.maxhp * .012f * dt) : 0;
             t.sup = Mathf.Min(1f, t.sup + dt / 25f);
@@ -994,6 +1008,7 @@ public partial class Game : MonoBehaviour
             att.stealthT = 0;
         }
         if (t.ramT > 0) amt *= .5f;
+        if (t.shredT > 0) amt *= 1f + t.shred;   // распил Пилы
         if (att != null && att.aug == 3) amt *= 1.2f; else if (att != null && att.aug == 4) amt *= .9f;
         else if (att != null && att.aug == 8) amt *= 1.6f; else if (att != null && att.aug == 12) amt *= 1.25f;
         else if (att != null && att.aug == 7 && !cont && att != t && ++att.augCnt % 3 == 0)
@@ -1632,8 +1647,16 @@ public partial class Game : MonoBehaviour
             case WType.Swarm:
                 if (fire && t.cd <= 0) { ShootSwarm(t); t.cd = w.cd; t.cdMax = w.cd; }
                 break;
+            case WType.Mines:
+                t.altCd = Mathf.Max(0, t.altCd - dt);
+                if (fire && t.cd <= 0) { LayMine(t); t.cd = w.cd; t.cdMax = w.cd; }
+                if (t.inAlt && t.altCd <= 0 && MineCount(t) > 0) { DetonateMines(t); t.altCd = 1f; }
+                break;
+            case WType.Saw:
+                if (fire) { t.firing = true; SawTick(t, dt); }
+                break;
         }
-        if (t.firing && (w.type == WType.Cone || w.type == WType.Isida || w.type == WType.Tesla || w.type == WType.Laser))
+        if (t.firing && (w.type == WType.Cone || w.type == WType.Isida || w.type == WType.Tesla || w.type == WType.Laser || w.type == WType.Saw))
         {
             t.tickT -= dt;
             if (t.tickT <= 0) { t.tickT = .12f; Sfx.Play(w.id, t.pos, .4f); }
@@ -2109,23 +2132,30 @@ public partial class Game : MonoBehaviour
         for (int i = mines.Count - 1; i >= 0; i--)
         {
             var m = mines[i]; m.arm -= dt; m.life -= dt;
-            if (m.vis != null) m.vis.localScale = new Vector3(1f, .1f, 1f) * (m.arm > 0 || ((int)(time * 4f) & 1) == 0 ? 1f : .6f);
-            bool boom = false;
-            if (m.arm <= 0)
+            if (m.vis != null)
+            {
+                m.vis.localScale = new Vector3(1f, .1f, 1f) * (m.arm > 0 || ((int)(time * 4f) & 1) == 0 ? 1f : .6f);
+                bool hid = m.dmg > 0 && player != null && Enemy(m.owner, player) && (player.pos - m.pos).magnitude > 10f;   // мины Минёра видно только вблизи
+                if (m.vis.gameObject.activeSelf == hid) m.vis.gameObject.SetActive(!hid);
+            }
+            bool boom = m.force;
+            if (!boom && m.arm <= 0)
                 foreach (var o in tanks)
-                    if (o.alive && Enemy(m.owner, o) && !o.Hover && !o.NoCollide && (o.pos - m.pos).magnitude < o.R + 4.5f) { boom = true; break; }
+                    if (o.alive && Enemy(m.owner, o) && !o.Hover && !o.NoCollide && (o.pos - m.pos).magnitude < o.R + (m.dmg > 0 ? 3f : 4.5f)) { boom = true; break; }
             if (!boom && m.life > 0) continue;
             if (boom)
             {
-                Explosion(m.pos, 11f, Data.NadeCols[3]); Fx.I.Ring3(M.V3(m.pos), 12f, .7f, Data.NadeCols[3]); Fx.I.Burst(M.V3(m.pos, 1.2f), 50, Data.NadeCols[3], 22f, 1f, .6f);
+                float mR = m.dmg > 0 ? m.R : 12f, mD = m.dmg > 0 ? m.dmg : 900f;
+                Color mc = m.dmg > 0 && m.owner != null ? m.owner.w.col : Data.NadeCols[3];
+                Explosion(m.pos, mR * .9f, mc); Fx.I.Ring3(M.V3(m.pos), mR, .7f, mc); Fx.I.Burst(M.V3(m.pos, 1.2f), (int)(mR * 4f), mc, mR * 1.8f, 1f, .6f);
                 shake = Mathf.Max(shake, Mathf.Clamp01(1f - (player != null ? (player.pos - m.pos).magnitude : 99f) / 45f) * 10f);
                 foreach (var o in tanks)
                 {
                     if (!o.alive || !Enemy(m.owner, o)) continue;
                     Vector2 dv = o.pos - m.pos; float d = dv.magnitude - o.R;
-                    if (d > 12f) continue;
-                    float k = 1f - Mathf.Clamp01(d / 12f);
-                    Hurt(o, 900f * (.45f + .55f * k), m.owner);
+                    if (d > mR) continue;
+                    float k = 1f - Mathf.Clamp01(d / mR);
+                    Hurt(o, mD * (.45f + .55f * k), m.owner);
                     o.stun = Mathf.Max(o.stun, .8f * k);
                     if (dv.magnitude > .01f) Shove(o, dv / dv.magnitude * 10f * k);
                 }

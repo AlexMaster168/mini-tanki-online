@@ -269,4 +269,59 @@ public partial class Game
             if (d < 4f) Hurt(o, dmg * (1f - Mathf.Clamp01(d / 4f) * .5f), att, true);
         }
     }
+
+    // ---------- Минёр ----------
+    int MineCount(Tank t) { int n = 0; foreach (var m in mines) if (m.owner == t && m.dmg > 0) n++; return n; }
+
+    void LayMine(Tank t)
+    {
+        var w = t.w;
+        Vector2 dir = M.Dir(t.tur);
+        float tw = Arena.RayWall(t.pos, t.pos + dir * 12f, .6f);
+        float dist = float.IsPositiveInfinity(tw) ? 12f : Mathf.Max(2.5f, tw * 12f - 1.5f);
+        Vector2 p = t.pos + dir * dist;
+        p.x = Mathf.Clamp(p.x, 1.5f, Arena.W - 1.5f); p.y = Mathf.Clamp(p.y, 1.5f, Arena.H - 1.5f);
+        Arena.ResolveWalls(ref p, .8f);
+        if (MineCount(t) >= w.missiles)   // старая мина уходит
+            for (int i = 0; i < mines.Count; i++)
+                if (mines[i].owner == t && mines[i].dmg > 0) { if (mines[i].vis != null) Destroy(mines[i].vis.gameObject); mines.RemoveAt(i); break; }
+        var g = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        Destroy(g.GetComponent<Collider>());
+        g.GetComponent<Renderer>().sharedMaterial = Mats.Unlit(w.col);
+        g.transform.position = M.V3(p, .12f); g.transform.localScale = new Vector3(1f, .1f, 1f);
+        mines.Add(new Mine { pos = p, arm = .8f, life = 60f, owner = t, vis = g.transform, dmg = w.dmg, R = w.splash });
+        AddBeam(M.V3(Muzzle(t), 1.4f + t.lift), M.V3(p, .2f), w.col, .08f, .2f);
+        Fx.I.Burst(M.V3(p, .3f), 8, w.col, 5f, .3f, .3f);
+        t.recoil = 1.2f;
+        Sfx.Play("pump", t.pos, .6f);
+    }
+
+    void DetonateMines(Tank t)
+    {
+        int n = 0;
+        foreach (var m in mines) if (m.owner == t && m.dmg > 0) { m.force = true; n++; }
+        if (t == player && n > 0) Pop(t.pos, "ПОДРЫВ: " + n, t.w.col, true);
+    }
+
+    // ---------- Пила: непрерывный распил в упор ----------
+    void SawTick(Tank t, float dt)
+    {
+        var w = t.w;
+        float arc = w.arc * Mathf.Deg2Rad;
+        Vector2 m = Muzzle(t);
+        if (Random.value < .5f) Fx.I.Spawn(M.V3(m, 1.3f + t.lift), Random.onUnitSphere * 4f, new Color(.9f, .92f, 1f), .15f, .12f);
+        foreach (var o in tanks)
+        {
+            if (o == t || !o.alive || !Enemy(t, o) || o.NoCollide) continue;
+            Vector2 dv = o.pos - t.pos; float d = dv.magnitude;
+            if (d > w.range + o.R + t.R * .5f) continue;
+            if (Mathf.Abs(M.AngDiff(t.tur, M.AngTo(t.pos, o.pos))) > arc + Mathf.Atan2(o.R, Mathf.Max(d, .1f))) continue;
+            if (!Arena.LOS(t.pos, o.pos)) continue;
+            Hurt(o, w.dps * dt, t, true);
+            o.shredT = 3f; o.shred = Mathf.Min(.4f, o.shred + dt * .15f);
+            Vector2 cp = o.pos - dv.normalized * o.R;
+            for (int k = 0; k < 2; k++)
+                Fx.I.Spawn(M.V3(cp, 1.2f), new Vector3(Random.Range(-7f, 7f), Random.Range(2f, 7f), Random.Range(-7f, 7f)), Random.value < .5f ? new Color(1f, .85f, .3f) : w.col, .25f, .14f);
+        }
+    }
 }
